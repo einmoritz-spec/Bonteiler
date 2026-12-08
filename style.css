@@ -44,8 +44,12 @@ ul { list-style: none; margin: 0; padding: 0; }
 #bons .when { flex: 1; }
 #bons .when small { display: block; color: var(--mute); font-size: 13px; }
 #bons .share { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--sie); }
-#bons .open { width: 7px; height: 7px; border-radius: 50%; background: var(--halb); flex: none; }
-#bons .open.done { background: transparent; }
+#bons li { padding-left: 6px; }
+#bons .check { width: 40px; height: 40px; margin: -8px -4px -8px 0; display: grid; place-items: center; flex: none; }
+#bons .check svg { width: 24px; height: 24px; border-radius: 50%; border: 1.8px solid var(--halb);
+  fill: none; stroke: transparent; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; transition: .15s; }
+#bons li.settled .check svg { background: var(--sie); border-color: var(--sie); stroke: var(--card); }
+@media (hover: hover) { #bons li:not(.settled) .check:hover svg { stroke: var(--halb); } }
 #bons h2 { font-size: 13px; font-weight: 500; color: var(--mute); margin: 18px 4px 8px; }
 
 .drop { display: block; width: 100%; border: 1.5px dashed var(--line); border-radius: var(--r);

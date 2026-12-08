@@ -78,11 +78,16 @@ function renderHome() {
     }
     const li = document.createElement('li');
     li.className = b.settled ? 'settled' : '';
-    li.innerHTML = `<span class="open ${b.settled ? 'done' : ''}"></span>
+    li.innerHTML = `<button class="check" aria-label="Abgerechnet"><svg viewBox="0 0 24 24"><path d="M7 12.5l3.2 3.2L17 9"/></svg></button>
       <div class="when">${fmtDate(b.date, { weekday: 'short', day: 'numeric', month: 'short' })}
         <small>${b.time ? b.time + ' · ' : ''}${euro(b.total)} · ${b.items.length} Artikel</small></div>
       <div class="share">${euro(Math.round(herShare(b)))}</div>`;
     li.onclick = () => openBon(b);
+    li.querySelector('.check').onclick = e => {
+      e.stopPropagation();
+      b.settled = !b.settled;
+      save(); renderHome();
+    };
     ul.append(li);
   }
 }
