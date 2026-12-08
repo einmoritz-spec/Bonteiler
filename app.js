@@ -151,10 +151,12 @@ function renderSum() {
   const b = current;
   const her = Math.round(herShare(b));
   $('#sum').innerHTML = `<div class="in">
-      <div class="tot">${euro(b.total)}${b.mismatch ? `<div class="warn">${euro(b.mismatch)} nicht zugeordnet</div>` : ''}</div>
-      <label><input type="checkbox" id="settledBox" ${b.settled ? 'checked' : ''}>abgerechnet</label>
-      <div class="her"><small>Du bekommst</small>${euro(her)}</div></div>`;
-  $('#settledBox').onchange = e => { b.settled = e.target.checked; save(); };
+      <div class="col"><small>Gesamt</small><span class="tot">${euro(b.total)}</span>
+        ${b.mismatch ? `<small class="warn">${euro(b.mismatch)} offen</small>` : ''}</div>
+      <button class="done ${b.settled ? 'on' : ''}" aria-pressed="${b.settled}">
+        <svg viewBox="0 0 24 24"><path d="M7 12.5l3.2 3.2L17 9"/></svg>Abgerechnet</button>
+      <div class="col r"><small>Du bekommst</small><span class="her">${euro(her)}</span></div></div>`;
+  $('#sum .done').onclick = () => { b.settled = !b.settled; save(); renderSum(); };
 }
 
 const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

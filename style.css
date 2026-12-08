@@ -73,12 +73,19 @@ li.sie .seg button.on { color: var(--sie); }
 
 #sum { position: fixed; left: 0; right: 0; bottom: 0; background: var(--bg);
   padding: 12px 16px calc(env(safe-area-inset-bottom) + 14px); border-top: 1px solid var(--line); }
-#sum .in { max-width: 616px; margin: 0 auto; display: flex; align-items: baseline; gap: 16px; }
-#sum .tot { color: var(--mute); font-size: 14px; flex: 1; }
-#sum .her { font-size: 22px; font-weight: 650; color: var(--sie); font-variant-numeric: tabular-nums; }
-#sum .her small { font-size: 13px; font-weight: 400; color: var(--mute); margin-right: 6px; }
-#sum .warn { color: var(--halb); font-size: 12px; }
-#sum label { font-size: 13px; color: var(--mute); display: flex; align-items: center; gap: 5px; cursor: pointer; }
+#sum .in { max-width: 616px; margin: 0 auto; display: flex; align-items: center; gap: 12px; }
+#sum .col { display: flex; flex-direction: column; flex: 1; min-width: 0; white-space: nowrap; }
+#sum .col.r { align-items: flex-end; }
+#sum small { font-size: 12px; color: var(--mute); }
+#sum .tot { font-size: 17px; font-variant-numeric: tabular-nums; }
+#sum .her { font-size: 24px; font-weight: 650; color: var(--sie); font-variant-numeric: tabular-nums; line-height: 1.15; }
+#sum .warn { color: var(--halb); }
+#sum .done { display: flex; align-items: center; gap: 6px; padding: 8px 14px 8px 10px; border-radius: 999px;
+  font-size: 14px; color: var(--mute); background: var(--card); white-space: nowrap; flex: none; transition: .15s; }
+#sum .done svg { width: 18px; height: 18px; border-radius: 50%; border: 1.6px solid currentColor;
+  fill: none; stroke: transparent; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+#sum .done.on { background: var(--sie-bg); color: var(--sie); }
+#sum .done.on svg { background: var(--sie); border-color: var(--sie); stroke: var(--card); }
 
 #toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 90px); transform: translateX(-50%);
   background: var(--fg); color: var(--bg); padding: 10px 16px; border-radius: 999px; font-size: 14px;
