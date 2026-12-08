@@ -29,10 +29,10 @@ async function addFiles(files) {
     try {
       const lines = await pdfToLines(pdfjs, new Uint8Array(await f.arrayBuffer()));
       const r = parseReceipt(lines);
-      const existing = state.bons.find(b => b.id === r.id);
+      const existing = state.bons.find(b => b.id === r.id || (b.date === r.date && b.time === r.time && b.total === r.total));
       if (existing) { last = existing; continue; }
       r.items.forEach(i => {
-        const m = state.memory[i.key];
+        const m = i.coupon ? null : state.memory[i.key];
         i.choice = m || 'ich';
         i.learned = !!m;
       });
@@ -41,7 +41,7 @@ async function addFiles(files) {
       added++; last = r;
     } catch (e) {
       console.error(e);
-      toast(`${f.name}: kein lesbarer REWE-Bon`);
+      toast(`${f.name}: kein lesbarer Bon`);
     }
   }
   state.bons.sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
@@ -79,8 +79,8 @@ function renderHome() {
     const li = document.createElement('li');
     li.className = b.settled ? 'settled' : '';
     li.innerHTML = `<button class="check" aria-label="Abgerechnet"><svg viewBox="0 0 24 24"><path d="M7 12.5l3.2 3.2L17 9"/></svg></button>
-      <div class="when">${fmtDate(b.date, { weekday: 'short', day: 'numeric', month: 'short' })}
-        <small>${b.time ? b.time + ' · ' : ''}${euro(b.total)} · ${b.items.length} Artikel</small></div>
+      <div class="when">${b.shop || 'REWE'}
+        <small>${fmtDate(b.date, { weekday: 'short', day: 'numeric', month: 'short' })} · ${b.time ? b.time + ' · ' : ''}${euro(b.total)}</small></div>
       <div class="share">${euro(Math.round(herShare(b)))}</div>`;
     li.onclick = () => openBon(b);
     li.querySelector('.check').onclick = e => {
@@ -99,7 +99,7 @@ function openBon(bon) {
   $('#detail').classList.remove('hidden');
   $('#back').classList.remove('hidden');
   $('#del').classList.remove('hidden');
-  $('#title').textContent = fmtDate(bon.date, { weekday: 'short', day: 'numeric', month: 'long' });
+  $('#title').textContent = `${bon.shop || 'REWE'} · ${fmtDate(bon.date, { day: 'numeric', month: 'short' })}`;
   window.scrollTo(0, 0);
   if (history.state?.bon !== bon.id) history.pushState({ bon: bon.id }, '');
 
@@ -112,6 +112,7 @@ function openBon(bon) {
     else if (item.qty > 1) sub.push(`${item.qty} × ${euro(item.unit)}`);
     if (item.pfand) sub.push('inkl. Pfand');
     if (item.rabatt) sub.push('rabattiert');
+    if (item.coupon) sub.push('Coupon');
     li.innerHTML = `<div class="n"><div>${esc(item.name)}</div>${sub.length ? `<small>${sub.join(' · ')}</small>` : ''}</div>
       <div class="p">${euro(item.price)}</div><div class="seg"></div>`;
     const seg = li.querySelector('.seg');
@@ -138,7 +139,8 @@ function paint(item, li) {
 function setChoice(item, val, li) {
   item.choice = val;
   item.learned = false;
-  if (val === 'ich') delete state.memory[item.key];
+  if (item.coupon) {}
+  else if (val === 'ich') delete state.memory[item.key];
   else state.memory[item.key] = val;
   save();
   paint(item, li);

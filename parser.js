@@ -1,8 +1,12 @@
 // Liest REWE-eBons (PDF) aus – läuft komplett im Browser, nichts wird hochgeladen.
 
-const PRICE = /(-?\d+,\d{2})/;
-const ITEM = /^(.+?)\s{2,}(-?\d+,\d{2})\s+([A-Z])(\s*\*)?\s*$/;
-const QTY = /^\s*(\d+(?:,\d+)?)\s*(Stk|kg)\s*x\s*(\d+,\d{2})/i;
+const PRICE = /€?(-?\d+,\d{2})/;
+// Name, mind. 2 Leerzeichen, Preis, optional Steuerkennzeichen (A/B, 1/2, 0 …)
+const ITEM = /^(.+?)\s{2,}€?(-?\d+,\d{2})€?(?:\s+(?:[A-Z0-9]{1,2}|EUR))?(\s*\*)?\s*$/;
+const QTY = /^\s*(\d+(?:,\d+)?)\s*(Stk?\.?|kg)\s*x\s*(\d+,\d{2})/i;
+const DM_QTY = /^(\d+)\s*x\s+(\d+,\d{2})\s+(.+)$/i;
+const SUM = /^\s*(SUMME|Summe|Gesamt|GESAMT|Total)\b/;
+const SKIP = /^(Artikel\s+\d+|Zwischensumme|Anzahl Artikel)/i;
 
 const cents = s => Math.round(parseFloat(s.replace(',', '.')) * 100);
 
@@ -30,7 +34,7 @@ export async function pdfToLines(pdfjs, data) {
         else if (line && !line.endsWith(' ') && !it.str.startsWith(' ')) line += ' ';
         line += it.str;
       });
-      lines.push(line.replace(/\s+$/, ''));
+      lines.push(line.replace(/[\uFE0F\u00A0\u200B]/g, ' ').replace(/\s+$/, ''));
     });
   }
   return lines;
@@ -41,22 +45,34 @@ export function prettyName(raw) {
     .replace(/(^|[^aeq])ae/g, '$1ä')
     .replace(/(^|[^aeoq])oe/g, '$1ö')
     .replace(/(^|[^aeq])ue/g, '$1ü');
-  return s.replace(/(^|[\s.\-\/])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
+  return s.replace(/(^|[\s.\-\/&])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
 }
 
 export const nameKey = raw => raw.toUpperCase().replace(/[^A-Z0-9ÄÖÜ]/g, '');
 
+function detectShop(text) {
+  if (/REWE/i.test(text)) return 'REWE';
+  if (/IKEA/i.test(text)) return 'IKEA';
+  if (/ROSSMANN/i.test(text)) return 'Rossmann';
+  if (/\bdm\b|dmBio|dm\.de|dm-drogerie/i.test(text)) return 'dm';
+  return 'Bon';
+}
+
 export function parseReceipt(lines) {
   const text = lines.join('\n');
-  if (!/REWE/i.test(text)) throw new Error('Kein REWE-Bon');
+  const shop = detectShop(text);
 
-  const start = lines.findIndex(l => /^\s*EUR\s*$/.test(l));
-  const end = lines.findIndex(l => /^\s*-{5,}/.test(l) || /^\s*SUMME\b/.test(l));
+  const end = lines.findIndex(l => SUM.test(l.trim()));
   if (end < 0) throw new Error('Keine Summe gefunden');
+  const eurLine = lines.findIndex(l => /^\s*EUR\s*$/.test(l));
+  const start = eurLine >= 0 && eurLine < end ? eurLine + 1 : 0;
 
   const items = [];
-  for (let i = (start >= 0 ? start + 1 : 0); i < end; i++) {
-    const line = lines[i];
+  let coupons = false;
+  for (let i = start; i < end; i++) {
+    const line = lines[i].trim();
+    if (!line || SKIP.test(line)) continue;
+    if (/Coupon-Ersparnis|Ersparnis heute|Rabatte?:?$/i.test(line)) { coupons = true; continue; }
     const q = line.match(QTY);
     if (q && items.length) {
       const last = items[items.length - 1];
@@ -64,25 +80,34 @@ export function parseReceipt(lines) {
       last.unit = cents(q[3]);
       continue;
     }
-    const m = line.trim().match(ITEM);
+    const m = line.match(ITEM);
     if (!m) continue;
-    const raw = m[1].trim(), price = cents(m[2]);
+    let raw = m[1].trim().replace(/^\d{8,14}\s+/, ''), qty = 1, unit;
+    let price = cents(m[2]);
+    if (coupons) {
+      price = -Math.abs(price);
+      items.push({ raw, key: nameKey(raw), name: (/[a-zäöüß]/.test(raw) ? raw : prettyName(raw)), price, qty: 1, coupon: true });
+      continue;
+    }
+    const dq = raw.match(DM_QTY);
+    if (dq) { qty = parseInt(dq[1], 10); unit = cents(dq[2]); raw = dq[3].trim(); }
     const last = items[items.length - 1];
     if (/^PFAND\b/i.test(raw) && last) { last.price += price; last.pfand = (last.pfand || 0) + price; continue; }
     if (price < 0 && last && !/LEERGUT|PFAND/i.test(raw)) { last.price += price; last.rabatt = true; continue; }
-    items.push({ raw, key: nameKey(raw), name: prettyName(raw), price, qty: 1 });
+    const name = /[a-zäöüß]/.test(raw) || shop === 'IKEA' ? raw : prettyName(raw);
+    items.push({ raw, key: nameKey(raw), name, price, qty, unit });
   }
+  if (!items.length) throw new Error('Keine Artikel gefunden');
 
-  const sumLine = lines.find(l => /^\s*SUMME\b/.test(l)) || '';
-  const total = cents((sumLine.match(PRICE) || [, '0,00'])[1]);
-  const d = text.match(/Datum:\s*(\d{2})\.(\d{2})\.(\d{4})/) || text.match(/(\d{2})\.(\d{2})\.(\d{4})/);
-  const t = text.match(/Uhrzeit:\s*(\d{2}:\d{2})/) || text.match(/\d{2}\.\d{2}\.\d{4}\s+(\d{2}:\d{2})/);
-  const bon = text.match(/Bon-Nr\.?:\s*(\d+)/);
-  const markt = text.match(/Markt:\s*(\d+)/);
-  const date = d ? `${d[3]}-${d[2]}-${d[1]}` : new Date().toISOString().slice(0, 10);
+  const total = cents((lines[end].match(PRICE) || [, '0,00'])[1]);
+  const d = text.match(/Datum:\s*(\d{2})\.(\d{2})\.(\d{4})/) || text.match(/(\d{2})\.(\d{2})\.(\d{2,4}),?\s+\d{2}:\d{2}/);
+  const t = text.match(/Uhrzeit:\s*(\d{2}:\d{2})/) || text.match(/\d{2}\.\d{2}\.\d{2,4},?\s+(\d{2}:\d{2})/);
+  const bon = text.match(/Bon-Nr\.?:\s*(\d+)/) || text.match(/TA-Nummer:\s*(\d+)/) || text.match(/TSE TA Nummer\s*:\s*(\d+)/) || text.match(/Signaturzähler:\s*(\d+)/);
+  const year = d ? (d[3].length === 2 ? '20' + d[3] : d[3]) : '';
+  const date = d ? `${year}-${d[2]}-${d[1]}` : new Date().toISOString().slice(0, 10);
   const time = t ? t[1] : '';
-  const id = [date, time, markt?.[1] || '', bon?.[1] || '', total].join('|');
+  const id = [shop, date, time, bon?.[1] || '', total].join('|');
   const itemSum = items.reduce((a, b) => a + b.price, 0);
 
-  return { id, date, time, total, items, mismatch: itemSum !== total ? total - itemSum : 0 };
+  return { id, shop, date, time, total, items, mismatch: itemSum !== total ? total - itemSum : 0 };
 }

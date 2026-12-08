@@ -1,7 +1,7 @@
 {
   "name": "Bonteiler",
   "short_name": "Bonteiler",
-  "description": "REWE-eBons einlesen und mit der Freundin aufteilen",
+  "description": "Kassenbons (REWE, dm, Rossmann, IKEA) einlesen und mit der Freundin aufteilen",
   "lang": "de",
   "start_url": "./",
   "scope": "./",

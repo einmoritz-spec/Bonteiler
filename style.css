@@ -62,7 +62,7 @@ ul { list-style: none; margin: 0; padding: 0; }
 #items li.halb { background: var(--halb-bg); }
 #items li.sie { background: var(--sie-bg); }
 #items .n { flex: 1; min-width: 0; }
-#items .n div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#items .n div { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; line-height: 1.25; }
 #items .n small { color: var(--mute); font-size: 12px; }
 #items .p { font-variant-numeric: tabular-nums; width: 62px; text-align: right; }
 .seg { display: flex; background: var(--bg); border-radius: 9px; padding: 2px; flex: none; }
