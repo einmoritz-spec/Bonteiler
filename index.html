@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f6f5f1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#151514" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Bonteiler">
+<title>Bonteiler</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <button id="back" class="icon hidden" data-tip="Zurück" aria-label="Zurück">
+    <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+  </button>
+  <h1 id="title">Bonteiler</h1>
+  <div class="actions">
+    <button id="del" class="icon hidden" data-tip="Bon löschen" aria-label="Bon löschen">
+      <svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg>
+    </button>
+    <button id="export" class="icon" data-tip="Sichern" aria-label="Sichern">
+      <svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
+    </button>
+    <button id="import" class="icon" data-tip="Laden" aria-label="Laden">
+      <svg viewBox="0 0 24 24"><path d="M12 15V4M7 9l5-5 5 5M5 20h14"/></svg>
+    </button>
+    <button id="add" class="icon" data-tip="Bon hinzufügen" aria-label="Bon hinzufügen">
+      <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
+  </div>
+</header>
+
+<main id="home">
+  <section id="balance">
+    <div class="label">Sie schuldet dir</div>
+    <div class="amount" id="owed">0,00 €</div>
+    <button id="settle" class="ghost hidden">Abgerechnet</button>
+  </section>
+  <ul id="bons"></ul>
+  <button id="empty" class="drop hidden">REWE-eBon (PDF) hier ablegen oder tippen</button>
+</main>
+
+<main id="detail" class="hidden">
+  <ul id="items"></ul>
+  <footer id="sum"></footer>
+</main>
+
+<div id="toast" class="hidden"></div>
+<div id="dropOverlay" class="hidden">PDF loslassen</div>
+<input type="file" id="file" accept="application/pdf,.pdf" multiple hidden>
+<input type="file" id="jsonFile" accept="application/json,.json" hidden>
+<script type="module" src="app.js"></script>
+</body>
+</html>

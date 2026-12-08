@@ -1,0 +1,40 @@
+const VERSION = 'bonteiler-1';
+const FILES = ['./', 'index.html', 'style.css', 'app.js', 'parser.js', 'manifest.webmanifest',
+  'vendor/pdf.min.mjs', 'vendor/pdf.worker.min.mjs', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
+
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys().then(keys => Promise.all(
+    keys.filter(k => k !== VERSION && k !== 'share-inbox').map(k => caches.delete(k))
+  )).then(() => self.clients.claim()));
+});
+
+self.addEventListener('fetch', e => {
+  const url = new URL(e.request.url);
+
+  // Share Target: geteilte PDFs zwischenspeichern und App öffnen
+  if (e.request.method === 'POST' && url.pathname.endsWith('/share')) {
+    e.respondWith((async () => {
+      const form = await e.request.formData();
+      const cache = await caches.open('share-inbox');
+      let n = 0;
+      for (const f of form.getAll('bon')) {
+        if (f && f.size) await cache.put(`./inbox/${Date.now()}-${n++}-${encodeURIComponent(f.name || 'bon.pdf')}`, new Response(f));
+      }
+      return Response.redirect('./?shared=1', 303);
+    })());
+    return;
+  }
+
+  if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+  // Netzwerk zuerst (damit Updates ankommen), offline aus dem Cache
+  e.respondWith(
+    fetch(e.request).then(res => {
+      if (res.ok) { const copy = res.clone(); caches.open(VERSION).then(c => c.put(e.request, copy)); }
+      return res;
+    }).catch(() => caches.match(e.request, { ignoreSearch: true }))
+  );
+});
