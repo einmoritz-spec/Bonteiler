@@ -66,7 +66,7 @@ ul { list-style: none; margin: 0; padding: 0; }
 #items .n small { color: var(--mute); font-size: 12px; }
 #items .p { font-variant-numeric: tabular-nums; width: 62px; text-align: right; }
 .seg { display: flex; background: var(--bg); border-radius: 9px; padding: 2px; flex: none; }
-.seg button { width: 38px; height: 30px; border-radius: 7px; font-size: 13px; color: var(--mute); }
+.seg button { width: 44px; height: 30px; border-radius: 7px; font-size: 13px; color: var(--mute); }
 .seg button.on { background: var(--card); color: var(--fg); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
 li.halb .seg button.on { color: var(--halb); }
 li.sie .seg button.on { color: var(--sie); }

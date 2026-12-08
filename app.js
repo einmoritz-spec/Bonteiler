@@ -6,7 +6,7 @@ pdfjs.GlobalWorkerOptions.workerSrc = './vendor/pdf.worker.min.mjs';
 const KEY = 'bonteiler-v1';
 const $ = s => document.querySelector(s);
 const euro = c => (c / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
-const CHOICES = [['halb', '½'], ['sie', 'Sie']];
+const CHOICES = [['halb', '½'], ['sie', 'Ganz']];
 
 let state = load();
 let current = null;
@@ -153,7 +153,7 @@ function renderSum() {
   $('#sum').innerHTML = `<div class="in">
       <div class="tot">${euro(b.total)}${b.mismatch ? `<div class="warn">${euro(b.mismatch)} nicht zugeordnet</div>` : ''}</div>
       <label><input type="checkbox" id="settledBox" ${b.settled ? 'checked' : ''}>abgerechnet</label>
-      <div class="her"><small>Sie</small>${euro(her)}</div></div>`;
+      <div class="her"><small>Du bekommst</small>${euro(her)}</div></div>`;
   $('#settledBox').onchange = e => { b.settled = e.target.checked; save(); };
 }
 
