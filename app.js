@@ -66,6 +66,7 @@ function renderHome() {
   $('#back').classList.add('hidden');
   $('#del').classList.add('hidden');
   $('#half').classList.add('hidden');
+  ['#export', '#import', '#add'].forEach(x => $(x).classList.remove('hidden'));
   $('#title').textContent = 'Bonteiler';
 
   const open = state.bons.filter(b => !b.settled);
@@ -108,6 +109,7 @@ function openBon(bon) {
   $('#back').classList.remove('hidden');
   $('#del').classList.remove('hidden');
   $('#half').classList.remove('hidden');
+  ['#export', '#import', '#add'].forEach(x => $(x).classList.add('hidden'));
   $('#title').textContent = `${bon.shop || 'REWE'} · ${fmtDate(bon.date, { day: 'numeric', month: 'numeric' })}`;
   window.scrollTo(0, 0);
   if (history.state?.bon !== bon.id) history.pushState({ bon: bon.id }, '');
