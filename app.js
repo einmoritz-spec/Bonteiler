@@ -65,6 +65,7 @@ function renderHome() {
   $('#detail').classList.add('hidden');
   $('#back').classList.add('hidden');
   $('#del').classList.add('hidden');
+  $('#half').classList.add('hidden');
   $('#title').textContent = 'Bonteiler';
 
   const open = state.bons.filter(b => !b.settled);
@@ -106,7 +107,8 @@ function openBon(bon) {
   $('#detail').classList.remove('hidden');
   $('#back').classList.remove('hidden');
   $('#del').classList.remove('hidden');
-  $('#title').textContent = `${bon.shop || 'REWE'} · ${fmtDate(bon.date, { day: 'numeric', month: 'short' })}`;
+  $('#half').classList.remove('hidden');
+  $('#title').textContent = `${bon.shop || 'REWE'} · ${fmtDate(bon.date, { day: 'numeric', month: 'numeric' })}`;
   window.scrollTo(0, 0);
   if (history.state?.bon !== bon.id) history.pushState({ bon: bon.id }, '');
 
@@ -121,8 +123,8 @@ function openBon(bon) {
     if (item.discount) sub.push(`Coupon ${euro(item.discount).replace('-', '−')}`);
     if (item.rabatt) sub.push('rabattiert');
     if (item.coupon) sub.push('Coupon');
-    li.innerHTML = `<div class="n"><div>${esc(item.name)}</div>${sub.length ? `<small>${sub.map(x => x.replace(/ /g, '\u00a0')).join(' · ')}</small>` : ''}</div>
-      <div class="p">${euro(item.price)}</div><div class="seg"></div>`;
+    li.innerHTML = `<div class="bg"><span>½</span><span>Ganz</span></div><div class="row"><div class="n"><div>${esc(item.name)}</div>${sub.length ? `<small>${sub.map(x => x.replace(/ /g, '\u00a0')).join(' · ')}</small>` : ''}</div>
+      <div class="p">${euro(item.price)}</div><div class="seg"></div></div>`;
     const seg = li.querySelector('.seg');
     CHOICES.forEach(([val, label]) => {
       const b = document.createElement('button');
@@ -132,9 +134,61 @@ function openBon(bon) {
       seg.append(b);
     });
     paint(item, li);
+    swipe(li, item);
     ul.append(li);
   });
   renderSum();
+}
+
+// Wischen: nach rechts = ½, nach links = Ganz (nochmal = zurück)
+function swipe(li, item) {
+  const row = li.querySelector('.row');
+  let x0, y0, dx = 0, lock = null, id = null;
+  li.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' && e.button) return;
+    x0 = e.clientX; y0 = e.clientY; dx = 0; lock = null; id = e.pointerId;
+  });
+  li.addEventListener('pointermove', e => {
+    if (e.pointerId !== id) return;
+    const mx = e.clientX - x0, my = e.clientY - y0;
+    if (!lock) {
+      if (Math.abs(mx) < 8 && Math.abs(my) < 8) return;
+      lock = Math.abs(mx) > Math.abs(my) ? 'x' : 'y';
+      if (lock === 'x') { li.setPointerCapture(id); row.style.transition = 'none'; }
+    }
+    if (lock !== 'x') return;
+    dx = Math.abs(mx) > 90 ? Math.sign(mx) * (90 + (Math.abs(mx) - 90) * .25) : mx;
+    row.style.transform = `translateX(${dx}px)`;
+    li.dataset.dir = dx > 0 ? 'r' : 'l';
+    li.classList.toggle('arm', Math.abs(dx) > 70);
+  });
+  const end = e => {
+    if (e.pointerId !== id) return;
+    id = null;
+    if (lock === 'x') {
+      if (Math.abs(dx) > 70) {
+        const val = dx > 0 ? 'halb' : 'sie';
+        setChoice(item, item.choice === val ? 'ich' : val, li);
+        navigator.vibrate?.(8);
+      }
+      row.style.transition = '';
+      row.style.transform = '';
+      li.classList.remove('arm');
+      const stop = ev => { ev.stopPropagation(); ev.preventDefault(); };
+      li.addEventListener('click', stop, { capture: true, once: true });
+      setTimeout(() => li.removeEventListener('click', stop, { capture: true }), 50);
+    }
+  };
+  li.addEventListener('pointerup', end);
+  li.addEventListener('pointercancel', end);
+}
+
+// Alles ½: nur Artikel, die noch keiner Person zugeordnet sind; wird nicht gelernt
+function allHalf() {
+  const bulk = current.items.filter(i => i.bulk);
+  if (bulk.length) bulk.forEach(i => { i.choice = 'ich'; delete i.bulk; });
+  else current.items.filter(i => i.choice === 'ich' && !i.coupon).forEach(i => { i.choice = 'halb'; i.bulk = true; });
+  save(); openBon(current);
 }
 
 function paint(item, li) {
@@ -146,6 +200,7 @@ function paint(item, li) {
 
 function setChoice(item, val, li) {
   item.choice = val;
+  delete item.bulk;
   item.learned = false;
   if (item.coupon) {}
   else if (val === 'ich') delete state.memory[item.key];
@@ -190,6 +245,7 @@ function goHome() {
 }
 
 $('#back').onclick = goHome;
+$('#half').onclick = allHalf;
 window.addEventListener('popstate', () => renderHome());
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && current) goHome(); });
 
