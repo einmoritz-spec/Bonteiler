@@ -13,8 +13,8 @@ let state = load();
 let current = null;
 
 function load() {
-  try { return Object.assign({ bons: [], memory: {} }, JSON.parse(localStorage.getItem(KEY))); }
-  catch { return { bons: [], memory: {} }; }
+  try { return Object.assign({ bons: [], memory: {}, names: {} }, JSON.parse(localStorage.getItem(KEY))); }
+  catch { return { bons: [], memory: {}, names: {} }; }
 }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} }
 
@@ -34,11 +34,12 @@ async function addFiles(files) {
       if (existing) {
         // neu einlesen (z. B. nach Parser-Update), Auswahl behalten
         const prev = Object.fromEntries(existing.items.map(i => [i.key, i.choice]));
-        r.items.forEach(i => { i.choice = prev[i.key] || (i.coupon ? 'ich' : state.memory[i.key]) || 'ich'; });
+        r.items.forEach(i => { if (state.names[i.key]) i.name = state.names[i.key]; i.choice = prev[i.key] || (i.coupon ? 'ich' : state.memory[i.key]) || 'ich'; });
         Object.assign(existing, { items: r.items, total: r.total, mismatch: r.mismatch, shop: r.shop });
         last = existing; continue;
       }
       r.items.forEach(i => {
+        if (state.names[i.key]) i.name = state.names[i.key];
         const m = i.coupon ? null : state.memory[i.key];
         i.choice = m || 'ich';
         i.learned = !!m;
@@ -125,7 +126,7 @@ function openBon(bon) {
     if (item.discount) sub.push(`Coupon ${euro(item.discount).replace('-', '−')}`);
     if (item.rabatt) sub.push('rabattiert');
     if (item.coupon) sub.push('Coupon');
-    li.innerHTML = `<div class="bg"><span>½</span><span>Ganz</span></div><div class="row"><div class="n"><div>${esc(item.name)}</div>${sub.length ? `<small>${sub.map(x => x.replace(/ /g, '\u00a0')).join(' · ')}</small>` : ''}</div>
+    li.innerHTML = `<div class="bg"><span>½</span><span>Ganz</span></div><div class="row"><div class="n"><div>${esc(item.name)}</div>${sub.length ? `<small>${sub.map(x => x.replace(/ /g, '\u00a0')).join('\u00a0· ')}</small>` : ''}</div>
       <div class="p">${euro(item.price)}</div><div class="seg"></div></div>`;
     const seg = li.querySelector('.seg');
     CHOICES.forEach(([val, label]) => {
@@ -137,9 +138,31 @@ function openBon(bon) {
     });
     paint(item, li);
     swipe(li, item);
+    rename(li.querySelector('.n div'), item);
     ul.append(li);
   });
   renderSum();
+}
+
+// Name antippen = umbenennen (wird für künftige Bons gemerkt)
+function rename(el, item) {
+  el.onclick = () => {
+    if (el.isContentEditable) return;
+    el.contentEditable = 'plaintext-only';
+    el.classList.add('edit');
+    el.focus();
+    getSelection().selectAllChildren(el);
+  };
+  el.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); el.blur(); } if (e.key === 'Escape') { el.textContent = item.name; el.blur(); } };
+  el.onblur = () => {
+    el.contentEditable = 'false';
+    el.classList.remove('edit');
+    const v = el.textContent.trim();
+    if (!v || v === item.name) { el.textContent = item.name; return; }
+    state.names[item.key] = v;
+    state.bons.forEach(b => b.items.forEach(i => { if (i.key === item.key) i.name = v; }));
+    save();
+  };
 }
 
 // Wischen: nach rechts = ½, nach links = Ganz (nochmal = zurück)
@@ -147,7 +170,7 @@ function swipe(li, item) {
   const row = li.querySelector('.row');
   let x0, y0, dx = 0, lock = null, id = null;
   li.addEventListener('pointerdown', e => {
-    if (e.pointerType === 'mouse' && e.button) return;
+    if ((e.pointerType === 'mouse' && e.button) || e.target.isContentEditable) return;
     x0 = e.clientX; y0 = e.clientY; dx = 0; lock = null; id = e.pointerId;
   });
   li.addEventListener('pointermove', e => {
@@ -287,6 +310,7 @@ $('#jsonFile').onchange = async e => {
     const neu = data.bons.filter(b => !ids.has(b.id));
     state.bons.push(...neu);
     state.memory = Object.assign({}, data.memory, state.memory);
+    state.names = Object.assign({}, data.names, state.names);
     state.bons.sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
     save(); renderHome();
     toast(`${neu.length} Bons geladen`);
