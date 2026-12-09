@@ -1,5 +1,6 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { pdfToLines, parseReceipt } from './parser.js';
+import { VERSION } from './version.js';
 
 pdfjs.GlobalWorkerOptions.workerSrc = './vendor/pdf.worker.min.mjs';
 
@@ -264,5 +265,6 @@ if ('launchQueue' in window) launchQueue.setConsumer(async p => {
   if (p.files?.length) addFiles(await Promise.all(p.files.map(h => h.getFile())));
 });
 
+$('#version').textContent = VERSION;
 renderHome();
 takeShared();

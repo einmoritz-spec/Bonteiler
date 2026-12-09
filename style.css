@@ -94,3 +94,5 @@ li.sie .seg button.on { color: var(--sie); }
 #dropOverlay { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center;
   background: color-mix(in srgb, var(--bg) 85%, transparent); font-size: 20px; color: var(--mute);
   border: 3px dashed var(--line); }
+
+#version { position: fixed; right: 10px; bottom: calc(env(safe-area-inset-bottom) + 6px); font-size: 10px; color: var(--mute); opacity: .45; pointer-events: none; font-variant-numeric: tabular-nums; }
