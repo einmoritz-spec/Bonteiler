@@ -99,7 +99,21 @@ export function parseReceipt(lines) {
   }
   if (!items.length) throw new Error('Keine Artikel gefunden');
 
-  const total = cents((lines[end].match(PRICE) || [, '0,00'])[1]);
+  // Rabatte nach der Summe (z. B. dm: Coupons bis „Zu zahlender Betrag“)
+  let totalLine = end;
+  const pay = lines.findIndex((l, i) => i > end && i < end + 20 && /Zu zahlender Betrag|Zu zahlen\b/i.test(l));
+  if (pay > 0) {
+    totalLine = pay;
+    for (let i = end + 1; i < pay; i++) {
+      const m = lines[i].trim().match(ITEM);
+      if (!m || cents(m[2]) >= 0) continue;
+      const raw = m[1].trim();
+      items.push({ raw, key: nameKey(raw), name: raw, price: cents(m[2]), qty: 1, coupon: true });
+    }
+  }
+  applyCoupons(items);
+
+  const total = cents((lines[totalLine].match(PRICE) || [, '0,00'])[1]);
   const d = text.match(/Datum:\s*(\d{2})\.(\d{2})\.(\d{4})/) || text.match(/(\d{2})\.(\d{2})\.(\d{2,4}),?\s+\d{2}:\d{2}/);
   const t = text.match(/Uhrzeit:\s*(\d{2}:\d{2})/) || text.match(/\d{2}\.\d{2}\.\d{2,4},?\s+(\d{2}:\d{2})/);
   const bon = text.match(/Bon-Nr\.?:\s*(\d+)/) || text.match(/TA-Nummer:\s*(\d+)/) || text.match(/TSE TA Nummer\s*:\s*(\d+)/) || text.match(/Signaturzähler:\s*(\d+)/);
@@ -110,4 +124,27 @@ export function parseReceipt(lines) {
   const itemSum = items.reduce((a, b) => a + b.price, 0);
 
   return { id, shop, date, time, total, items, mismatch: itemSum !== total ? total - itemSum : 0 };
+}
+
+// Coupons auf die passenden Artikel verteilen (anteilig nach Preis)
+function applyCoupons(items) {
+  for (const c of items.filter(i => i.coupon)) {
+    const rest = c.raw.replace(/coupon|rabatt|aktion|partner|\d+\s*%/gi, ' ').trim();
+    const cands = [nameKey(rest), ...rest.split(/\s+/).filter(w => w.length >= 4).map(nameKey)].filter(k => k.length >= 3);
+    let hits = [];
+    for (const k of cands) {
+      hits = items.filter(i => !i.coupon && i.key.includes(k));
+      if (hits.length) break;
+    }
+    if (!hits.length) continue;
+    const base = hits.reduce((a, i) => a + i.price, 0);
+    let left = c.price;
+    hits.forEach((i, n) => {
+      const part = n === hits.length - 1 ? left : Math.round(c.price * i.price / base);
+      left -= part;
+      i.price += part;
+      i.discount = (i.discount || 0) + part;
+    });
+    items.splice(items.indexOf(c), 1);
+  }
 }

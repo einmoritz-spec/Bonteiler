@@ -29,8 +29,14 @@ async function addFiles(files) {
     try {
       const lines = await pdfToLines(pdfjs, new Uint8Array(await f.arrayBuffer()));
       const r = parseReceipt(lines);
-      const existing = state.bons.find(b => b.id === r.id || (b.date === r.date && b.time === r.time && b.total === r.total));
-      if (existing) { last = existing; continue; }
+      const existing = state.bons.find(b => b.id === r.id || (b.date === r.date && b.time === r.time && (b.shop || 'REWE') === r.shop));
+      if (existing) {
+        // neu einlesen (z. B. nach Parser-Update), Auswahl behalten
+        const prev = Object.fromEntries(existing.items.map(i => [i.key, i.choice]));
+        r.items.forEach(i => { i.choice = prev[i.key] || (i.coupon ? 'ich' : state.memory[i.key]) || 'ich'; });
+        Object.assign(existing, { items: r.items, total: r.total, mismatch: r.mismatch, shop: r.shop });
+        last = existing; continue;
+      }
       r.items.forEach(i => {
         const m = i.coupon ? null : state.memory[i.key];
         i.choice = m || 'ich';
@@ -48,7 +54,7 @@ async function addFiles(files) {
   save();
   if (added === 1 || (added === 0 && last)) openBon(last);
   else { renderHome(); if (added) toast(`${added} Bons hinzugefügt`); }
-  if (!added && last) toast('Bon war schon da');
+  if (!added && last) toast('Bon aktualisiert');
 }
 
 /* ---------- Übersicht ---------- */
@@ -111,9 +117,10 @@ function openBon(bon) {
     if (typeof item.qty === 'string') sub.push(item.qty);
     else if (item.qty > 1) sub.push(`${item.qty} × ${euro(item.unit)}`);
     if (item.pfand) sub.push('inkl. Pfand');
+    if (item.discount) sub.push(`Coupon ${euro(item.discount).replace('-', '−')}`);
     if (item.rabatt) sub.push('rabattiert');
     if (item.coupon) sub.push('Coupon');
-    li.innerHTML = `<div class="n"><div>${esc(item.name)}</div>${sub.length ? `<small>${sub.join(' · ')}</small>` : ''}</div>
+    li.innerHTML = `<div class="n"><div>${esc(item.name)}</div>${sub.length ? `<small>${sub.map(x => x.replace(/ /g, '\u00a0')).join(' · ')}</small>` : ''}</div>
       <div class="p">${euro(item.price)}</div><div class="seg"></div>`;
     const seg = li.querySelector('.seg');
     CHOICES.forEach(([val, label]) => {
