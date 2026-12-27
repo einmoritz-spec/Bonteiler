@@ -10,3 +10,13 @@ Kassenbons von REWE, dm, Rossmann und IKEA (PDF) einlesen und Artikel gemeinsam 
 - **Auswertung**: Ausgaben nach Monat, Jahr oder gesamt, je Kategorie und Laden.
 
 Tests: `node --test tests/*.test.mjs`
+
+
+## Android-App mit Widget
+
+`android/` ist eine kleine Hülle um die Web-App. Sie bringt das Widget für den Startbildschirm mit: Einkaufsliste zum Abhaken, + zum Aufschreiben, Pfeil zum Hochladen von Bons.
+
+- Die Seite selbst kommt weiter von GitHub Pages, Änderungen an der Web-App brauchen also keine neue Installation. `native.js` verbindet beide Seiten.
+- Die App hat ihren eigenen Speicher. Bons aus dem Browser kommen über „Sichern“ und „Laden“ hinein.
+- Der Workflow „Android-App“ baut, testet und spielt das Widget auf einem Emulator durch (`android/e2e/run.py`). Bilder und die unsignierte APK hängen am Lauf.
+- Vor dem Verteilen `versionCode` erhöhen und mit `android/signieren.sh` signieren. Der Schlüssel liegt absichtlich nicht im Repository.

@@ -1,5 +1,6 @@
 package de.bonteiler.app;
 
+import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.appwidget.AppWidgetManager;
 import android.content.ActivityNotFoundException;
@@ -114,7 +115,8 @@ public class MainActivity extends Activity {
     @Override protected void onResume() { super.onResume(); web.onResume(); wake(); }
     @Override protected void onPause() { web.onPause(); super.onPause(); }
     @Override protected void onDestroy() { web.destroy(); super.onDestroy(); }
-    @Override public void onBackPressed() { goBack(); } // Android 12
+    @SuppressLint("GestureBackNavigation") // nur Android 12, ab 13 gilt der Callback aus onCreate
+    @Override public void onBackPressed() { goBack(); }
 
     private void goBack() {
         web.evaluateJavascript("(() => { const d = document.querySelector('#sheet'); d?.close(); return !!d; })()", closed -> {
