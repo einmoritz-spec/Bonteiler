@@ -80,6 +80,10 @@ adb('reverse', 'tcp:8000', 'tcp:8000')
 f = site.parent / 'bon.pdf'
 f.write_bytes(pdf(['REWE Markt', 'EUR', 'KAFFEE CREMA          4,99 B', 'ROGGENBROT            2,49 B',
                    'SUMME          EUR    7,48', 'Datum: 31.12.2030', 'Uhrzeit: 23:00:00 Uhr', 'Bon-Nr.: 1234']))
+# Kurz nach dem Start ist der Speicher noch nicht eingehängt
+for _ in range(60):
+    if sh('mkdir -p /sdcard/Download && echo da').strip() == 'da': break
+    time.sleep(1)
 adb('push', str(f), '/sdcard/Download/rewe-bon.pdf')
 sh('am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/rewe-bon.pdf')
 
