@@ -79,9 +79,30 @@ export function suggest(list, text, limit = 6) {
     .sort((a, b) => a.r - b.r || SORTS.count(a.p, b.p)).slice(0, limit).map(x => x.p);
 }
 
+// Passt ein gekaufter Artikel zu einem Listeneintrag? Gleicher Name immer. Sonst muss die Kategorie
+// stimmen und jedes Wort vorkommen: ganz, im Plural oder als Ende eines längeren Worts
+// („Tomaten“ → „Rispentomaten“, aber „Milch“ nicht → „Milchreis“ und nicht → „Milka Alpenmilch“).
+export function matchesEntry(entry, item) {
+  if (productId(entry.name) === productId(item.name)) return true;
+  if (entry.cat !== item.cat) return false;
+  const words = s => norm(s).split(/[^a-z0-9]+/).filter(Boolean);
+  const have = words(item.name), want = words(entry.name);
+  return want.length > 0 && want.every(w => have.some(h =>
+    h === w || (w.length >= 4 && (h.endsWith(w) || (h.startsWith(w) && h.length <= w.length + 2)))));
+}
+
+// Einträge, die ein neuer Bon erledigt. Ältere Einkäufe als der Eintrag selbst zählen nicht.
+export function bought(list, bon, catOfEntry, catOfItem) {
+  const when = `${bon.date}T${bon.time || '23:59'}`;
+  const items = bon.items.filter(i => !i.coupon && i.price > 0).map(i => ({ name: i.name, cat: catOfItem(i) }));
+  return list.filter(x => !x.done && (x.added || '') <= when
+    && items.some(i => matchesEntry({ name: x.name, cat: catOfEntry(x) }, i)));
+}
+
 /* ---------- Zeiträume ---------- */
 const pad = n => String(n).padStart(2, '0');
 export const isoDay = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+export const isoMinute = d => `${isoDay(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 export const daysIn = ym => new Date(+ym.slice(0, 4), +ym.slice(5, 7), 0).getDate();
 export function shiftMonth(ym, n) {
   const m = +ym.slice(0, 4) * 12 + +ym.slice(5, 7) - 1 + n;

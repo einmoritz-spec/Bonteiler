@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseEntry, suggest, estimate, shopPrices } from '../data.js';
+import { guessCategory } from '../categories.js';
+import { bought, parseEntry, suggest, estimate, shopPrices } from '../data.js';
 
 const buy = (shop, date, price, o = {}) => ({ shop, date, price, item: { price, qty: 1, ...o } });
 const p = (name, ...buys) => ({ id: name.toLowerCase(), name, buys, total: 1 });
@@ -24,4 +25,17 @@ test('Preise: letzter Einkauf zählt, je Laden günstigster zuerst', () => {
   assert.equal(estimate(x), 129);
   assert.deepEqual(shopPrices(x).map(s => [s.shop, s.price]), [['dm', 99], ['REWE', 129]]);
   assert.equal(estimate(p('Äpfel', buy('REWE', '2026-01-01', 150, { qty: '0,5 kg', unit: 300 }))), 150);
+});
+
+test('Bon erledigt Listeneinträge', () => {
+  const cat = x => guessCategory({ raw: x.name, name: x.name });
+  const bon = { date: '2026-12-28', time: '10:00', items: ['Rispentomaten', 'H-Milch 3,5%', 'Bananen', 'Milka Alpenmilch', 'Kaffee Crema'].map(name => ({ name, price: 100 })) };
+  const hit = (name, o = {}) => bought([{ name, done: false, added: '2026-12-27T20:00', ...o }], bon, cat, cat).length === 1;
+  for (const n of ['Tomaten', 'Milch', 'Banane', 'kaffee crema', 'Kaffee']) assert.ok(hit(n), n);
+  for (const n of ['Butter', 'Schokolade', 'Milchreis', 'Vollmilch', 'Kerzen', 'Ei']) assert.ok(!hit(n), n);
+  assert.ok(!hit('Milch', { added: '2026-12-28T18:00' }), 'älterer Einkauf zählt nicht');
+  assert.ok(!hit('Milch', { done: true }));
+  const only = name => ({ ...bon, items: [{ name, price: 100 }] });
+  assert.equal(bought([{ name: 'Milch' }], only('Milka Alpenmilch'), cat, cat).length, 0);
+  assert.equal(bought([{ name: 'Tomaten' }], only('Tomatenmark'), cat, cat).length, 0);
 });

@@ -4,7 +4,7 @@ import { VERSION } from './version.js';
 import { $, esc, euro, fmtDate, plural, state, save, sortBons, herShare, setSettled, icon, go, back, start, render, register, route, html, segmented, toast, bonRow } from './core.js';
 import { productId } from './data.js';
 import { showArchive } from './pages.js';
-import './list.js';
+import { tickBought } from './list.js';
 
 pdfjs.GlobalWorkerOptions.workerSrc = './vendor/pdf.worker.min.mjs';
 
@@ -14,6 +14,7 @@ const HOME_ROWS = 5;
 /* ---------- Bons einlesen ---------- */
 async function addFiles(files) {
   let added = 0, last = null;
+  const fresh = [];
   for (const f of files) {
     if (!/pdf$/i.test(f.type) && !/\.pdf$/i.test(f.name)) continue;
     try {
@@ -34,7 +35,7 @@ async function addFiles(files) {
         i.learned = !!m;
       });
       r.settled = false;
-      state.bons.push(r);
+      state.bons.push(r); fresh.push(r);
       added++; last = r;
     } catch (e) {
       console.error(e);
@@ -46,6 +47,7 @@ async function addFiles(files) {
   if (added === 1 || (added === 0 && last)) go('bon', { bon: last.id });
   else { render(); if (added) toast(`${added} Bons hinzugefügt`); }
   if (!added && last) toast('Bon aktualisiert');
+  tickBought(fresh);
 }
 
 /* ---------- Startseite ---------- */
@@ -58,6 +60,7 @@ register('home', el => {
   if (!state.bons.length) {
     el.append(html(`<button class="drop">${icon('plus', 26)}<b>Ersten Bon hinzufügen</b><small>PDF von REWE, dm, Rossmann oder IKEA</small></button>`));
     $('.drop', el).onclick = pickFile;
+    el.append(tiles());
     return { title: 'Bonteiler', actions };
   }
 
@@ -71,13 +74,7 @@ register('home', el => {
   el.append(html(`<button class="cta">${icon('plus', 20)}<span>Bon hinzufügen</span></button>`));
   $('.cta', el).onclick = pickFile;
 
-  const tiles = html('<nav class="tiles"></nav>');
-  const todo = state.list.filter(x => !x.done).length;
-  [['list', 'Einkaufsliste', () => go('list'), todo], ['stats', 'Auswertung', () => go('stats')], ['basket', 'Lebensmittel', () => go('products')], ['archive', 'Archiv', () => showArchive('all')]].forEach(([ic, label, fn, n]) => {
-    const b = html(`<button class="tile">${icon(ic, 22)}<span>${label}</span>${n ? `<i class="badge">${n}</i>` : ''}</button>`);
-    b.onclick = fn; tiles.append(b);
-  });
-  el.append(tiles);
+  el.append(tiles());
 
   if (open.length) {
     el.append(html('<h2>Offen</h2>'));
@@ -92,6 +89,16 @@ register('home', el => {
   }
   return { title: 'Bonteiler', actions };
 });
+
+function tiles() {
+  const nav = html('<nav class="tiles"></nav>');
+  const todo = state.list.filter(x => !x.done).length;
+  [['list', 'Einkaufsliste', () => go('list'), todo], ['stats', 'Auswertung', () => go('stats')], ['basket', 'Lebensmittel', () => go('products')], ['archive', 'Archiv', () => showArchive('all')]].forEach(([ic, label, fn, n]) => {
+    const b = html(`<button class="tile">${icon(ic, 22)}<span>${label}</span>${n ? `<i class="badge">${n}</i>` : ''}</button>`);
+    b.onclick = fn; nav.append(b);
+  });
+  return nav;
+}
 
 /* ---------- Ein Bon ---------- */
 register('bon', (el, r) => {

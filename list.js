@@ -1,6 +1,6 @@
 // Einkaufsliste: kennt alle Artikel aus den Bons, ergänzt beim Tippen und schätzt, was es kostet
 import { CATEGORIES, CAT, guessCategory } from './categories.js';
-import { entries, products, productId, SORTS, estimate, shopPrices, parseEntry, suggest, shiftMonth, isoDay } from './data.js';
+import { entries, products, productId, SORTS, estimate, shopPrices, parseEntry, suggest, shiftMonth, isoDay, isoMinute, bought, shopOf } from './data.js';
 import { $, esc, euro, fmtDate, plural, state, save, catOf, icon, go, register, render, html, toast, openSheet, closeSheet } from './core.js';
 
 const find = name => state.list.find(x => productId(x.name) === productId(name));
@@ -8,9 +8,23 @@ const find = name => state.list.find(x => productId(x.name) === productId(name))
 export function addToList(name, qty = 1) {
   const old = find(name);
   // schon drauf: Menge erhöhen; war er abgehakt, beginnt er neu
-  if (old) { old.qty = old.done ? qty : old.qty + qty; old.done = false; }
-  else state.list.push({ name, qty, done: false });
+  if (old) { old.qty = old.done ? qty : old.qty + qty; if (old.done) reopen(old); }
+  else state.list.push({ name, qty, done: false, added: isoMinute(new Date()) });
   save();
+}
+// „added“ sagt dem Abgleich mit neuen Bons, ab wann der Artikel gebraucht wird
+const reopen = x => { x.done = false; x.added = isoMinute(new Date()); };
+
+// Nach dem Einlesen neuer Bons: Gekauftes abhaken
+export function tickBought(bons) {
+  if (!state.list.length) return;
+  const known = new Map(products(entries(state.bons, catOf)).map(p => [p.id, p.cat]));
+  const catOfEntry = x => known.get(productId(x.name)) || guessCategory({ raw: x.name, name: x.name });
+  const hit = new Set(bons.flatMap(b => bought(state.list, b, catOfEntry, i => catOf(i, shopOf(b)))));
+  if (!hit.size) return;
+  const set = on => { hit.forEach(x => { x.done = on; }); save(); };
+  set(true); render();
+  toast(hit.size === 1 ? `${[...hit][0].name} abgehakt` : `${hit.size} Artikel abgehakt`, { label: 'Rückgängig', fn: () => { set(false); render(); } });
 }
 
 register('list', el => {
@@ -95,7 +109,7 @@ register('list', el => {
       const li = html(`<li class="bon entry ${x.done ? 'done' : ''}"><button class="check" aria-label="${esc(x.name)} erledigt" aria-pressed="${!!x.done}"><span>${icon('check', 24)}</span></button>
         <button class="bon-main"><span class="grow"><b>${x.qty > 1 ? `<span class="qty">${x.qty}×</span> ` : ''}${esc(x.name)}</b>${x.done ? '' : `<small>${esc(CAT[cat].name)}</small>`}</span>
         ${cost !== null ? `<span class="num">${euro(cost)}</span>` : ''}</button></li>`);
-      $('.check', li).onclick = () => { x.done = !x.done; save(); draw(); };
+      $('.check', li).onclick = () => { if (x.done) reopen(x); else x.done = true; save(); draw(); };
       $('.bon-main', li).onclick = () => edit(x, p);
       ul.append(li);
     }
