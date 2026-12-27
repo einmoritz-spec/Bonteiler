@@ -1,0 +1,207 @@
+// Gemeinsame Grundlage aller Seiten: gespeicherter Zustand, Navigation, kleine Helfer.
+import { CAT, CATEGORIES, guessCategory } from './categories.js';
+
+const KEY = 'bonteiler-v1';
+const EMPTY = () => ({ bons: [], memory: {}, names: {}, cats: {}, list: [] });
+
+export const $ = (s, el = document) => el.querySelector(s);
+export const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+export const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+export const euro = c => {
+  const r = Math.round(c) || 0;
+  return (r / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace('-', '−') + '\u00a0€';
+};
+export const fmtDate = (d, opts) => new Date(d + 'T12:00').toLocaleDateString('de-DE', opts);
+export const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+/* ---------- Zustand ---------- */
+export const state = load();
+function load() {
+  try { return Object.assign(EMPTY(), JSON.parse(localStorage.getItem(KEY))); }
+  catch { return EMPTY(); }
+}
+export function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} }
+export const sortBons = () => state.bons.sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
+
+export const herShare = bon => bon.items.reduce((s, i) =>
+  s + (i.choice === 'sie' ? i.price : i.choice === 'halb' ? i.price / 2 : 0), 0);
+
+export function setSettled(bons, on) {
+  for (const b of bons) {
+    b.settled = on;
+    if (on) b.settledAt = new Date().toISOString().slice(0, 10); else delete b.settledAt;
+  }
+  save();
+}
+
+/* ---------- Kategorien ---------- */
+const guesses = new Map();
+export function catOf(item, shop) {
+  const own = state.cats[item.key];
+  if (own && CAT[own] && !item.coupon) return own;
+  const k = `${shop}|${item.coupon ? 1 : 0}|${item.raw}|${item.name}`;
+  if (!guesses.has(k)) guesses.set(k, guessCategory(item, shop));
+  return guesses.get(k);
+}
+
+/* ---------- Symbole ---------- */
+const ICONS = {
+  back: '<path d="M14.5 6l-6 6 6 6"/>',
+  right: '<path d="M9.5 6l6 6-6 6"/>',
+  left: '<path d="M14.5 6l-6 6 6 6"/>',
+  plus: '<path d="M12 6v12M6 12h12"/>',
+  check: '<path d="M7 12.5l3.2 3.2L17 9"/>',
+  search: '<circle cx="11" cy="11" r="5.5"/><path d="M15.2 15.2L19 19"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/>',
+  stats: '<path d="M5 19V11M12 19V5M19 19v-5"/>',
+  archive: '<path d="M4 5h16v4H4zM5.5 9v10h13V9M10 13h4"/>',
+  basket: '<path d="M4 10h16l-1.7 9H5.7zM8 10l3-5.5M16 10l-3-5.5"/>',
+  half: '<path d="M8 5v6M6.5 6.2L8 5M5 19l14-14M15 13.5c.4-.9 1.2-1.4 2-1.4 1.1 0 2 .8 2 1.8 0 1.6-3.8 3.2-4 5.1h4"/>',
+  trash: '<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/>',
+  save: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+  load: '<path d="M12 15V4M7 9l5-5 5 5M5 20h14"/>',
+  up: '<path d="M7 17L17 7M9 7h8v8"/>',
+  down: '<path d="M7 7l10 10M17 9v8H9"/>',
+  list: '<path d="M10 7h9M10 12h9M10 17h9M4.5 7l1 1 1.8-2M4.5 12l1 1 1.8-2M4.5 17l1 1 1.8-2"/>',
+  minus: '<path d="M6 12h12"/>',
+  // Kategorien
+  obst: '<path d="M12 8.5c-1.6-1.6-6-1.6-6 3.7C6 16 8.4 20 10.2 20c.8 0 1.1-.5 1.8-.5s1 .5 1.8.5C15.6 20 18 16 18 12.2c0-5.3-4.4-5.3-6-3.7zM12 8.5c0-2 .8-3.5 2.5-4.5"/>',
+  brot: '<path d="M6 11a3 3 0 0 1 1-6h10a3 3 0 0 1 1 6v7a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1z"/>',
+  milch: '<path d="M8 8.5L9.5 4h5L16 8.5V19a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1zM8 8.5h8M8 13.5h8"/>',
+  fleisch: '<path d="M4 12c3.2-5 9-5.5 12.5-1L20 8v8l-3.5-3C13 17.5 7.2 17 4 12zM8.5 11.3v.1"/>',
+  vorrat: '<path d="M8 4h8v3H8zM9 7c-1.3.7-2 1.7-2 3v8a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2v-8c0-1.3-.7-2.3-2-3M7 12h10M7 16h10"/>',
+  fertig: '<path d="M12 4v16M5.1 8l13.8 8M18.9 8L5.1 16M10 5.5l2 1.5 2-1.5M10 18.5l2-1.5 2 1.5"/>',
+  suess: '<circle cx="12" cy="12" r="3.8"/><path d="M8.6 10.3L4 8v8l4.6-2.3M15.4 10.3L20 8v8l-4.6-2.3"/>',
+  getraenke: '<path d="M7 4h10l-1.3 15a1 1 0 0 1-1 1H9.3a1 1 0 0 1-1-1zM7.6 10.5h8.8"/>',
+  drogerie: '<path d="M12 4c3 3.8 5.5 6.8 5.5 10a5.5 5.5 0 0 1-11 0c0-3.2 2.5-6.2 5.5-10z"/>',
+  haushalt: '<path d="M4 11.5L12 4l8 7.5M6 10v9.5h12V10M10 19.5V14h4v5.5"/>',
+  wohnen: '<path d="M8.5 4h7L19 12H5zM12 12v8M8.5 20h7"/>',
+  pfand: '<path d="M6.5 17.5l11-11"/><circle cx="7.8" cy="7.8" r="2.3"/><circle cx="16.2" cy="16.2" r="2.3"/>',
+  sonstiges: '<path d="M6.5 8.5h11L19 20H5zM9 8.5V8a3 3 0 0 1 6 0v.5"/>',
+};
+export const icon = (name, size = 20) =>
+  `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ''}</svg>`;
+
+/* ---------- Navigation ---------- */
+// Jede Seite ist eine Funktion (el, params) → { title, actions?, back? }. Der Verlauf des
+// Browsers trägt Seite und Scrollposition, damit Zurück-Geste und -Taste überall stimmen.
+const views = {};
+export const register = (name, fn) => { views[name] = fn; };
+export let route = { view: 'home', depth: 0 };
+
+export function go(view, params = {}) {
+  history.replaceState({ ...route, y: scrollY }, '');
+  route = { view, ...params, depth: route.depth + 1 };
+  history.pushState(route, '');
+  render(); scrollTo(0, 0);
+}
+export function replaceRoute(params) {
+  route = { ...route, ...params };
+  history.replaceState(route, '');
+}
+export function back() { if (route.depth > 0) history.back(); }
+export function start() {
+  history.scrollRestoration = 'manual';
+  history.replaceState(route, '');
+  addEventListener('popstate', e => {
+    closeSheet();
+    route = e.state?.view ? e.state : { view: 'home', depth: 0 };
+    render(); scrollTo(0, route.y || 0);
+  });
+  render();
+}
+
+export function render() {
+  const el = $('#page');
+  el.className = `page-${route.view}`;
+  el.innerHTML = '';
+  $('#bar')?.remove();
+  const { title, actions = [] } = views[route.view](el, route);
+  $('#back').classList.toggle('hidden', route.view === 'home');
+  $('#title').textContent = title;
+  document.title = route.view === 'home' ? 'Bonteiler' : `${title} · Bonteiler`;
+  $('#actions').replaceChildren(...actions.map(a => {
+    const b = document.createElement('button');
+    b.className = 'round'; b.innerHTML = icon(a.icon); b.dataset.tip = a.label;
+    b.setAttribute('aria-label', a.label); b.onclick = a.fn;
+    return b;
+  }));
+}
+
+/* ---------- Bausteine ---------- */
+export const html = (s) => { const t = document.createElement('template'); t.innerHTML = s.trim(); return t.content.firstElementChild; };
+
+export function segmented(options, value, onChange, label) {
+  const el = html(`<div class="seg" role="group" aria-label="${esc(label)}">${options.map(([v, l]) =>
+    `<button type="button" data-v="${v}" class="${v === value ? 'on' : ''}" aria-pressed="${v === value}">${l}</button>`).join('')}</div>`);
+  $$('button', el).forEach(b => b.onclick = () => {
+    $$('button', el).forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
+    onChange(b.dataset.v);
+  });
+  return el;
+}
+
+// Auswahlfeld als Taste; ist ein Filter gesetzt, leuchtet es im Akzent
+export function picker(label, options, value, onChange, neutral = '') {
+  const el = html(`<label class="pick ${value !== neutral ? 'set' : ''}"><select aria-label="${esc(label)}">${options.map(([v, l]) =>
+    `<option value="${esc(v)}" ${v === value ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`);
+  $('select', el).onchange = e => { el.classList.toggle('set', e.target.value !== neutral); onChange(e.target.value); };
+  return el;
+}
+
+export function searchField(placeholder, value, onInput) {
+  const el = html(`<label class="search">${icon('search', 19)}<input type="search" placeholder="${esc(placeholder)}" aria-label="${esc(placeholder)}" value="${esc(value)}" autocomplete="off" enterkeyhint="search"></label>`);
+  $('input', el).oninput = e => onInput(e.target.value);
+  return el;
+}
+
+export function closeSheet() { $('#sheet')?.close(); }
+// Auswahl, die von unten hereinkommt; ein Tipp daneben schließt sie
+export function openSheet(label, inner) {
+  const d = html(`<dialog id="sheet" aria-label="${esc(label)}">${inner}</dialog>`);
+  document.body.append(d);
+  d.addEventListener('click', e => { if (e.target === d) d.close(); });
+  d.onclose = () => d.remove();
+  d.showModal();
+  return d;
+}
+export function pickCategory(current, onPick) {
+  const d = openSheet('Kategorie wählen', `<h2>Kategorie</h2><div class="cat-grid">${CATEGORIES.map(c =>
+    `<button data-c="${c.id}" class="${c.id === current ? 'on' : ''}" aria-pressed="${c.id === current}">${icon(c.id, 22)}<span>${esc(c.name)}</span></button>`).join('')}</div>`);
+  d.addEventListener('click', e => {
+    const b = e.target.closest('[data-c]');
+    if (b) { d.close(); onPick(b.dataset.c); }
+  });
+}
+
+let toastTimer;
+export function toast(msg, action) {
+  const t = $('#toast');
+  t.innerHTML = `<span>${esc(msg)}</span>`;
+  if (action) {
+    const b = document.createElement('button');
+    b.textContent = action.label;
+    b.onclick = () => { action.fn(); t.classList.add('hidden'); };
+    t.append(b);
+  }
+  t.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.add('hidden'), action ? 5000 : 2500);
+}
+
+// Bon-Zeile (Startseite und Archiv): Haken = abgerechnet
+export function bonRow(b, { hits = [] } = {}) {
+  const li = html(`<li class="bon ${b.settled ? 'settled' : ''}">
+    <button class="check" aria-label="Abgerechnet" aria-pressed="${!!b.settled}"><span>${icon('check', 24)}</span></button>
+    <button class="bon-main"><span class="grow"><b>${esc(b.shop || 'REWE')}</b>
+      <small>${fmtDate(b.date, { weekday: 'short', day: 'numeric', month: 'short' })} · ${euro(b.total)}</small>
+      ${hits.length ? `<small class="hits">${hits.slice(0, 3).map(esc).join(', ')}${hits.length > 3 ? ` +${hits.length - 3}` : ''}</small>` : ''}</span>
+      <span class="share">${euro(herShare(b))}</span></button></li>`);
+  $('.bon-main', li).onclick = () => go('bon', { bon: b.id });
+  $('.check', li).onclick = () => {
+    const on = !b.settled;
+    setSettled([b], on); render();
+    if (on) toast('Abgerechnet und archiviert', { label: 'Rückgängig', fn: () => { setSettled([b], false); render(); } });
+  };
+  return li;
+}
