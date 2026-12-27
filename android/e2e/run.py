@@ -12,10 +12,21 @@ def adb(*a, check=True):
 def sh(cmd): return adb('shell', cmd, check=False).decode(errors='replace')
 def shot(name): (OUT / f'{name}.png').write_bytes(adb('exec-out', 'screencap', '-p'))
 
+def middle(n):
+    x1, y1, x2, y2 = map(int, re.findall(r'\d+', n.get('bounds')))
+    return f'{(x1 + x2) // 2} {(y1 + y2) // 2}'
 def nodes():
     sh('rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml')
-    try: return list(ET.fromstring(sh('cat /sdcard/ui.xml')).iter('node'))
+    try: found = list(ET.fromstring(sh('cat /sdcard/ui.xml')).iter('node'))
     except ET.ParseError: return []
+    # Der frisch gestartete Emulator ist langsam. Meldungen über fremde Apps wegtippen, eigene zählen als Fehler.
+    slow = next((n for n in found if "isn't responding" in n.get('text', '')), None)
+    if slow is not None:
+        if 'Bonteiler' in slow.get('text'): shot('fehler'); sys.exit(slow.get('text'))
+        wait = next((n for n in found if n.get('text') == 'Wait'), None)
+        if wait is not None: print('weiter warten:', slow.get('text')); sh(f'input tap {middle(wait)}'); time.sleep(2)
+        return []
+    return found
 def label(n): return (n.get('text') or '') + '|' + (n.get('content-desc') or '')
 def find(pattern, wait=30):
     end = time.time() + wait
@@ -28,15 +39,14 @@ def need(pattern, wait=30):
     if n is None:
         shot('fehler'); print('\n'.join(label(x) for x in nodes() if label(x) != '|'))
         sys.exit(f'FEHLT: {pattern}')
-    print('ok:', pattern); return n
+    print("ok:", pattern, flush=True); return n
 def gone(pattern, wait=15):
     end = time.time() + wait
     while any(re.search(pattern, label(n)) for n in nodes()):
         if time.time() > end: shot('fehler'); sys.exit(f'NOCH DA: {pattern}')
     print('weg:', pattern)
 def tap(pattern, wait=30):
-    x1, y1, x2, y2 = map(int, re.findall(r'\d+', need(pattern, wait).get('bounds')))
-    sh(f'input tap {(x1 + x2) // 2} {(y1 + y2) // 2}'); time.sleep(1)
+    sh(f'input tap {middle(need(pattern, wait))}'); time.sleep(1)
 def home(): sh('input keyevent KEYCODE_HOME'); time.sleep(2)
 
 def pdf(lines):
