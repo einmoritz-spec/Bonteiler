@@ -1,19 +1,27 @@
 // Einkaufsliste: kennt alle Artikel aus den Bons, ergänzt beim Tippen und schätzt, was es kostet
 import { CATEGORIES, CAT, guessCategory } from './categories.js';
-import { entries, products, productId, SORTS, estimate, shopPrices, parseEntry, suggest, shiftMonth, isoDay, isoMinute, bought, shopOf } from './data.js';
+import { entries, products, productId, SORTS, estimate, shopPrices, parseEntry, suggest, shiftMonth, isoDay, isoMinute, bought, shopOf, putOnList } from './data.js';
 import { $, esc, euro, fmtDate, plural, state, save, catOf, icon, go, register, render, html, toast, openSheet, closeSheet } from './core.js';
 
 const find = name => state.list.find(x => productId(x.name) === productId(name));
 
 export function addToList(name, qty = 1) {
-  const old = find(name);
-  // schon drauf: Menge erhöhen; war er abgehakt, beginnt er neu
-  if (old) { old.qty = old.done ? qty : old.qty + qty; if (old.done) reopen(old); }
-  else state.list.push({ name, qty, done: false, added: isoMinute(new Date()) });
+  putOnList(state.list, name, qty, isoMinute(new Date()));
   save();
 }
-// „added“ sagt dem Abgleich mit neuen Bons, ab wann der Artikel gebraucht wird
 const reopen = x => { x.done = false; x.added = isoMinute(new Date()); };
+
+// Alle Einträge mit dem, was die Bons über sie wissen
+function rowsOf(known) {
+  const byId = new Map(known.map(p => [p.id, p]));
+  return state.list.map(x => {
+    const p = byId.get(productId(x.name));
+    return { x, p, cat: p ? p.cat : guessCategory({ raw: x.name, name: x.name }), cost: p ? estimate(p) * x.qty : null };
+  });
+}
+// Offenes nach Kategorie: so steht zusammen, was im Laden zusammensteht
+const ORDER = CATEGORIES.map(c => c.id);
+export const openRows = known => rowsOf(known).filter(o => !o.x.done).sort((a, b) => ORDER.indexOf(a.cat) - ORDER.indexOf(b.cat));
 
 // Nach dem Einlesen neuer Bons: Gekauftes abhaken
 export function tickBought(bons) {
@@ -79,18 +87,12 @@ register('list', el => {
     drawHints();
     body.innerHTML = '';
     if (!state.list.length) { body.append(html('<p class="empty">Deine Liste ist leer.</p>')); return; }
-    const all = state.list.map(x => {
-      const p = byId.get(productId(x.name));
-      return { x, p, cat: p ? p.cat : guessCategory({ raw: x.name, name: x.name }), cost: p ? estimate(p) * x.qty : null };
-    });
-    const open = all.filter(o => !o.x.done), done = all.filter(o => o.x.done);
+    const open = openRows(known), done = rowsOf(known).filter(o => o.x.done);
     const priced = open.filter(o => o.cost !== null), without = open.length - priced.length;
     if (priced.length) body.append(html(`<section class="sum"><small>Kostet ungefähr</small><div class="big">${euro(priced.reduce((s, o) => s + o.cost, 0))}</div>
       ${without ? `<small>${plural(without, 'Artikel', 'Artikel')} noch ohne Preis</small>` : ''}</section>`));
 
-    // Eine Karte, sortiert nach Kategorie: so steht zusammen, was im Laden zusammensteht
-    const order = CATEGORIES.map(c => c.id);
-    if (open.length) body.append(card(open.sort((a, b) => order.indexOf(a.cat) - order.indexOf(b.cat))));
+    if (open.length) body.append(card(open));
     if (!open.length) body.append(html('<p class="empty">Alles eingekauft.</p>'));
     if (done.length) {
       const clear = html('<button class="quiet">Erledigte entfernen</button>');

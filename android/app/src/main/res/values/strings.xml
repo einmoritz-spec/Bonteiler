@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Bonteiler</string>
+    <string name="widget_name">Einkaufsliste</string>
+    <string name="widget_text">Abhaken, aufschreiben und Bons hochladen</string>
+    <string name="widget_empty">Tippe auf +, um etwas aufzuschreiben.</string>
+    <string name="add">Aufschreiben</string>
+    <string name="upload">Bon als PDF hochladen</string>
+    <string name="add_hint">Was brauchst du?</string>
+    <string name="added">%s steht drauf</string>
+    <string name="tick">%s abhaken</string>
+    <string name="untick">%s ist abgehakt, zurückholen</string>
+    <string name="offline">Bonteiler braucht beim ersten Start Internet.</string>
+    <string name="retry">Nochmal versuchen</string>
+    <string name="saved">Gesichert</string>
+    <string name="save_failed">Sichern hat nicht geklappt</string>
+    <string name="read_failed">Datei nicht lesbar</string>
+</resources>

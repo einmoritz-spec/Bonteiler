@@ -20,7 +20,9 @@ function load() {
   try { return Object.assign(EMPTY(), JSON.parse(localStorage.getItem(KEY))); }
   catch { return EMPTY(); }
 }
-export function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} }
+let saved = () => {};
+export const onSave = fn => { saved = fn; };
+export function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} saved(); }
 export const sortBons = () => state.bons.sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
 
 export const herShare = bon => bon.items.reduce((s, i) =>

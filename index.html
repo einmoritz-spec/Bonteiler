@@ -19,7 +19,9 @@
     var t; try { t = localStorage.getItem('bonteiler-theme'); } catch (e) {}
     t = t || (dark.matches ? 'dark' : 'light');
     document.documentElement.dataset.theme = t;
-    document.querySelector('meta[name=theme-color]').content = t === 'dark' ? '#232529' : '#DEE2DE';
+    var bg = t === 'dark' ? '#232529' : '#DEE2DE';
+    document.querySelector('meta[name=theme-color]').content = bg;
+    if (window.BonteilerApp) window.BonteilerApp.theme(bg, t === 'dark');
   };
   dark.addEventListener('change', window.applyTheme);
   window.applyTheme();

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg">#DEE2DE</color>
+    <color name="face_top">#E6EAE6</color>
+    <color name="face_bottom">#D9DED9</color>
+    <color name="text">#18201C</color>
+    <color name="muted">#58625D</color>
+    <color name="accent_ink">#B43805</color>
+    <color name="gain">#226B41</color>
+    <color name="key">#ECEFEC</color>
+    <color name="edge">#80FFFFFF</color>
+    <color name="ring">#8C9A92</color>
+    <color name="well">#CDD4CE</color>
+</resources>

@@ -5,6 +5,7 @@ import { $, esc, euro, fmtDate, plural, state, save, sortBons, herShare, setSett
 import { productId } from './data.js';
 import { showArchive } from './pages.js';
 import { tickBought } from './list.js';
+import { inApp, connect, saveFile, pinWidget } from './native.js';
 
 pdfjs.GlobalWorkerOptions.workerSrc = './vendor/pdf.worker.min.mjs';
 
@@ -60,6 +61,11 @@ register('home', el => {
   if (!state.bons.length) {
     el.append(html(`<button class="drop">${icon('plus', 26)}<b>Ersten Bon hinzufügen</b><small>PDF von REWE, dm, Rossmann oder IKEA</small></button>`));
     $('.drop', el).onclick = pickFile;
+    if (inApp) {
+      const move = html(`<button class="quiet">Bons aus einer Sicherung laden</button>`);
+      move.onclick = () => $('#jsonFile').click();
+      el.append(move);
+    }
     el.append(tiles());
     return { title: 'Bonteiler', actions };
   }
@@ -254,6 +260,11 @@ register('settings', el => {
     if (v) localStorage.setItem('bonteiler-theme', v); else localStorage.removeItem('bonteiler-theme');
     window.applyTheme();
   }, 'Darstellung'));
+  if (inApp) {
+    const widget = html(`<ul class="card rows"><li><button class="row"><span class="well">${icon('list', 20)}</span><span class="grow"><b>Auf den Startbildschirm</b><small>Einkaufsliste als Widget ablegen</small></span></button></li></ul>`);
+    $('button', widget).onclick = pinWidget;
+    el.append(html('<h2>Widget</h2>'), widget);
+  }
   el.append(html(`<h2>Daten</h2>`));
   const card = html(`<ul class="card rows">
     <li><button class="row" id="export"><span class="well">${icon('save', 20)}</span><span class="grow"><b>Sichern</b><small>${plural(state.bons.length, 'Bon', 'Bons')} als Datei speichern</small></span></button></li>
@@ -265,10 +276,12 @@ register('settings', el => {
 });
 
 function exportData() {
-  const blob = new Blob([JSON.stringify(state, null, 1)], { type: 'application/json' });
+  const name = `bonteiler-${new Date().toISOString().slice(0, 10)}.json`, text = JSON.stringify(state, null, 1);
+  if (inApp) { saveFile(name, text); return; }
+  const blob = new Blob([text], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `bonteiler-${new Date().toISOString().slice(0, 10)}.json`;
+  a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
@@ -334,3 +347,4 @@ if ('launchQueue' in window) launchQueue.setConsumer(async p => {
 
 start();
 takeShared();
+connect(addFiles);

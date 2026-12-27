@@ -99,6 +99,29 @@ export function bought(list, bon, catOfEntry, catOfItem) {
     && items.some(i => matchesEntry({ name: x.name, cat: catOfEntry(x) }, i)));
 }
 
+// Schreibt einen Artikel auf die Liste. Schon drauf: Menge erhöhen; war er abgehakt, beginnt er neu.
+// „added“ sagt dem Abgleich mit neuen Bons, ab wann der Artikel gebraucht wird.
+export function putOnList(list, name, qty, at) {
+  const old = list.find(x => productId(x.name) === productId(name));
+  if (!old) list.push({ name, qty, done: false, added: at });
+  else if (old.done) Object.assign(old, { qty, done: false, added: at });
+  else old.qty += qty;
+}
+
+// Übernimmt, was im Widget passiert ist. Jede Nummer zählt nur einmal. Gibt zurück, ob etwas neu war.
+export function applyOps(state, ops) {
+  const fresh = ops.filter(o => o.id > (state.widgetOp || 0));
+  for (const o of fresh) {
+    if (o.type === 'add') putOnList(state.list, o.name, o.qty, o.at);
+    else {
+      const x = state.list.find(x => productId(x.name) === productId(o.name));
+      if (x && !!x.done !== o.done) { x.done = o.done; if (!o.done) x.added = o.at; }
+    }
+    state.widgetOp = o.id;
+  }
+  return fresh.length > 0;
+}
+
 /* ---------- Zeiträume ---------- */
 const pad = n => String(n).padStart(2, '0');
 export const isoDay = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;

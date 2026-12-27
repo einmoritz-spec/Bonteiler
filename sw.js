@@ -1,5 +1,5 @@
-const VERSION = 'bonteiler-1798398950';
-const FILES = ['./', 'index.html', 'style.css', 'app.js', 'core.js', 'pages.js', 'list.js', 'data.js', 'categories.js', 'parser.js', 'version.js', 'manifest.webmanifest',
+const VERSION = 'bonteiler-1798401241';
+const FILES = ['./', 'index.html', 'style.css', 'app.js', 'core.js', 'pages.js', 'list.js', 'native.js', 'data.js', 'categories.js', 'parser.js', 'version.js', 'manifest.webmanifest',
   'vendor/inter.woff2', 'vendor/pdf.min.mjs', 'vendor/pdf.worker.min.mjs', 'icons/bon-192.png', 'icons/bon-512.png'];
 
 self.addEventListener('install', e => {

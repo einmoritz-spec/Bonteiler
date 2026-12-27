@@ -1,0 +1,30 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'de.bonteiler.app'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'de.bonteiler.app'
+        minSdk 31
+        targetSdk 36
+        versionCode 1
+        versionName '1.0'
+        buildConfigField 'String', 'START_URL', '"https://einmoritz-spec.github.io/Bonteiler/"'
+    }
+    buildTypes {
+        // Testversion lädt die Web-App vom eigenen Rechner (adb reverse tcp:8000 tcp:8000)
+        debug {
+            applicationIdSuffix '.debug'
+            buildConfigField 'String', 'START_URL', '"http://localhost:8000/"'
+        }
+        // Bleibt unsigniert: der Schlüssel liegt nicht im öffentlichen Repository (siehe README)
+        release { minifyEnabled false }
+    }
+    buildFeatures { buildConfig true }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'
+}
