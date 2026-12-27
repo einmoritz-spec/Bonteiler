@@ -2,7 +2,7 @@
 import { CAT, CATEGORIES, guessCategory } from './categories.js';
 
 const KEY = 'bonteiler-v1';
-const EMPTY = () => ({ bons: [], memory: {}, names: {}, cats: {} });
+const EMPTY = () => ({ bons: [], memory: {}, names: {}, cats: {}, list: [] });
 
 export const $ = (s, el = document) => el.querySelector(s);
 export const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -62,6 +62,8 @@ const ICONS = {
   load: '<path d="M12 15V4M7 9l5-5 5 5M5 20h14"/>',
   up: '<path d="M7 17L17 7M9 7h8v8"/>',
   down: '<path d="M7 7l10 10M17 9v8H9"/>',
+  list: '<path d="M10 7h9M10 12h9M10 17h9M4.5 7l1 1 1.8-2M4.5 12l1 1 1.8-2M4.5 17l1 1 1.8-2"/>',
+  minus: '<path d="M6 12h12"/>',
   // Kategorien
   obst: '<path d="M12 8.5c-1.6-1.6-6-1.6-6 3.7C6 16 8.4 20 10.2 20c.8 0 1.1-.5 1.8-.5s1 .5 1.8.5C15.6 20 18 16 18 12.2c0-5.3-4.4-5.3-6-3.7zM12 8.5c0-2 .8-3.5 2.5-4.5"/>',
   brot: '<path d="M6 11a3 3 0 0 1 1-6h10a3 3 0 0 1 1 6v7a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1z"/>',
@@ -154,16 +156,22 @@ export function searchField(placeholder, value, onInput) {
 }
 
 export function closeSheet() { $('#sheet')?.close(); }
-export function pickCategory(current, onPick) {
-  const d = html(`<dialog id="sheet" aria-label="Kategorie wählen"><h2>Kategorie</h2><div class="cat-grid">${CATEGORIES.map(c =>
-    `<button data-c="${c.id}" class="${c.id === current ? 'on' : ''}" aria-pressed="${c.id === current}">${icon(c.id, 22)}<span>${esc(c.name)}</span></button>`).join('')}</div></dialog>`);
+// Auswahl, die von unten hereinkommt; ein Tipp daneben schließt sie
+export function openSheet(label, inner) {
+  const d = html(`<dialog id="sheet" aria-label="${esc(label)}">${inner}</dialog>`);
   document.body.append(d);
-  d.onclick = e => {
-    const b = e.target.closest('[data-c]');
-    if (b) { d.close(); onPick(b.dataset.c); } else if (e.target === d) d.close();
-  };
+  d.addEventListener('click', e => { if (e.target === d) d.close(); });
   d.onclose = () => d.remove();
   d.showModal();
+  return d;
+}
+export function pickCategory(current, onPick) {
+  const d = openSheet('Kategorie wählen', `<h2>Kategorie</h2><div class="cat-grid">${CATEGORIES.map(c =>
+    `<button data-c="${c.id}" class="${c.id === current ? 'on' : ''}" aria-pressed="${c.id === current}">${icon(c.id, 22)}<span>${esc(c.name)}</span></button>`).join('')}</div>`);
+  d.addEventListener('click', e => {
+    const b = e.target.closest('[data-c]');
+    if (b) { d.close(); onPick(b.dataset.c); }
+  });
 }
 
 let toastTimer;

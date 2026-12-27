@@ -1,3 +1,5 @@
+import { norm } from './categories.js';
+
 // Reine Rechenfunktionen für Archiv, Lebensmittel und Auswertung (ohne DOM, getestet in tests/).
 
 // Anteil, den man selbst trägt: nichts zugeordnet = ganz, ½ = halb, Ganz = nichts
@@ -48,6 +50,34 @@ export const SORTS = {
   total: (a, b) => b.total - a.total,
   name: (a, b) => a.name.localeCompare(b.name, 'de'),
 };
+
+/* ---------- Einkaufsliste ---------- */
+// „2 Milch“ oder „2x Milch“ → Menge 2. „7 Up“ und „5 Minuten Terrine“ bleiben heil, wenn der Artikel bekannt ist.
+export function parseEntry(text, known = () => false) {
+  const name = text.trim().replace(/\s+/g, ' ');
+  const m = !known(productId(name)) && name.match(/^(\d{1,2})\s*[x×]?\s+(\S.*)$/i);
+  return m && +m[1] ? { name: m[2], qty: +m[1] } : { name, qty: 1 };
+}
+
+// Voraussichtlicher Preis: Stückpreis des letzten Einkaufs, bei Gewichtsware der zuletzt gezahlte Betrag
+const paid = e => typeof e.item.qty === 'string' ? e.price : unitPrice(e.item);
+export const estimate = p => paid(p.buys[0]);
+
+// Letzter Preis je Laden, günstigster zuerst
+export function shopPrices(p) {
+  const m = new Map();
+  for (const e of p.buys) if (!m.has(e.shop)) m.set(e.shop, { shop: e.shop, date: e.date, price: paid(e) });
+  return [...m.values()].sort((a, b) => a.price - b.price);
+}
+
+// Bekannte Artikel zur Eingabe: Namensanfang vor Wortanfang vor Wortmitte, dann nach Häufigkeit
+export function suggest(list, text, limit = 6) {
+  const q = norm(text.trim());
+  if (!q) return [];
+  const rank = p => { const n = norm(p.name); return n.startsWith(q) ? 0 : n.split(/[\s.\-\/]+/).some(w => w.startsWith(q)) ? 1 : n.includes(q) ? 2 : 3; };
+  return list.map(p => ({ p, r: rank(p) })).filter(x => x.r < 3)
+    .sort((a, b) => a.r - b.r || SORTS.count(a.p, b.p)).slice(0, limit).map(x => x.p);
+}
 
 /* ---------- Zeiträume ---------- */
 const pad = n => String(n).padStart(2, '0');

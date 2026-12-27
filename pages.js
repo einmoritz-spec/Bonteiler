@@ -1,7 +1,9 @@
 // Archiv, Lebensmittel und Auswertung
 import { CATEGORIES, CAT, norm } from './categories.js';
 import { entries, products, productId, SORTS, unitPrice, buckets, previous, groupSum, inRange, shiftPeriod, isoDay, shopOf } from './data.js';
-import { $, $$, esc, euro, fmtDate, plural, state, save, catOf, icon, go, render, register, replaceRoute, html, segmented, picker, searchField, pickCategory, bonRow } from './core.js';
+import { $, $$, esc, euro, fmtDate, plural, state, save, catOf, icon, go, render, register, replaceRoute, html, toast, segmented, picker, searchField, pickCategory, bonRow } from './core.js';
+
+import { addToList } from './list.js';
 
 const today = () => isoDay(new Date());
 const monthName = ym => fmtDate(ym + '-01', { month: 'long', year: 'numeric' });
@@ -122,6 +124,7 @@ register('product', (el, r) => {
     if (!v) { input.value = p.name; return; }
     p.keys.forEach(k => { state.names[k] = v; });
     state.bons.forEach(b => b.items.forEach(i => { if (p.keys.has(i.key)) i.name = v; }));
+    state.list.forEach(x => { if (productId(x.name) === p.id) x.name = v; });
     save(); replaceRoute({ id: productId(v) }); render();
   };
   $('#cat', el).onclick = () => pickCategory(p.cat, c => { p.keys.forEach(k => { state.cats[k] = c; }); save(); render(); });
@@ -141,7 +144,7 @@ register('product', (el, r) => {
     card.append(li);
   });
   el.append(card);
-  return { title: p.name };
+  return { title: p.name, actions: [{ icon: 'list', label: 'Auf die Einkaufsliste', fn: () => { addToList(p.name); toast('Steht auf der Einkaufsliste'); } }] };
 });
 
 // Preisverlauf: erst ab zwei verschiedenen Preisen sinnvoll. Alle Werte stehen darunter in der Liste.

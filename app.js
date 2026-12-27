@@ -2,7 +2,9 @@ import * as pdfjs from './vendor/pdf.min.mjs';
 import { pdfToLines, parseReceipt } from './parser.js';
 import { VERSION } from './version.js';
 import { $, esc, euro, fmtDate, plural, state, save, sortBons, herShare, setSettled, icon, go, back, start, render, register, route, html, segmented, toast, bonRow } from './core.js';
+import { productId } from './data.js';
 import { showArchive } from './pages.js';
+import './list.js';
 
 pdfjs.GlobalWorkerOptions.workerSrc = './vendor/pdf.worker.min.mjs';
 
@@ -70,8 +72,9 @@ register('home', el => {
   $('.cta', el).onclick = pickFile;
 
   const tiles = html('<nav class="tiles"></nav>');
-  [['stats', 'Auswertung', () => go('stats')], ['basket', 'Lebensmittel', () => go('products')], ['archive', 'Archiv', () => showArchive('all')]].forEach(([ic, label, fn]) => {
-    const b = html(`<button class="tile">${icon(ic, 22)}<span>${label}</span></button>`);
+  const todo = state.list.filter(x => !x.done).length;
+  [['list', 'Einkaufsliste', () => go('list'), todo], ['stats', 'Auswertung', () => go('stats')], ['basket', 'Lebensmittel', () => go('products')], ['archive', 'Archiv', () => showArchive('all')]].forEach(([ic, label, fn, n]) => {
+    const b = html(`<button class="tile">${icon(ic, 22)}<span>${label}</span>${n ? `<i class="badge">${n}</i>` : ''}</button>`);
     b.onclick = fn; tiles.append(b);
   });
   el.append(tiles);
@@ -274,6 +277,8 @@ $('#jsonFile').onchange = async e => {
     state.memory = Object.assign({}, data.memory, state.memory);
     state.names = Object.assign({}, data.names, state.names);
     state.cats = Object.assign({}, data.cats, state.cats);
+    const onList = new Set(state.list.map(x => productId(x.name)));
+    if (Array.isArray(data.list)) state.list.push(...data.list.filter(x => x?.name && !onList.has(productId(x.name))));
     sortBons();
     save(); render();
     toast(`${neu.length} Bons geladen`);
