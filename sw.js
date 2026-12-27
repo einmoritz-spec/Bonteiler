@@ -1,9 +1,9 @@
-const VERSION = 'bonteiler-1798398707';
+const VERSION = 'bonteiler-1798398950';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'core.js', 'pages.js', 'list.js', 'data.js', 'categories.js', 'parser.js', 'version.js', 'manifest.webmanifest',
   'vendor/inter.woff2', 'vendor/pdf.min.mjs', 'vendor/pdf.worker.min.mjs', 'icons/bon-192.png', 'icons/bon-512.png'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
@@ -30,9 +30,10 @@ self.addEventListener('fetch', e => {
   }
 
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
-  // Netzwerk zuerst (damit Updates ankommen), offline aus dem Cache
+  // Netzwerk zuerst (damit Updates ankommen), offline aus dem Cache. „no-cache“ fragt immer beim
+  // Server nach: sonst mischt der Browser bis zu zehn Minuten lang alte und neue Dateien.
   e.respondWith(
-    fetch(e.request).then(res => {
+    fetch(e.request, { cache: 'no-cache' }).then(res => {
       if (res.ok) { const copy = res.clone(); caches.open(VERSION).then(c => c.put(e.request, copy)); }
       return res;
     }).catch(() => caches.match(e.request, { ignoreSearch: true }))
