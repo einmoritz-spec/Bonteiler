@@ -1,10 +1,11 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { pdfToLines, parseReceipt } from './parser.js';
 import { VERSION } from './version.js';
-import { $, esc, euro, fmtDate, plural, state, save, sortBons, herShare, setSettled, icon, go, back, start, render, register, route, html, segmented, toast, bonRow } from './core.js';
+import { $, esc, euro, fmtDate, plural, state, save, sortBons, herShare, setSettled, icon, go, back, start, render, register, route, html, segmented, toast, bonRow, openSheet, closeSheet } from './core.js';
 import { productId } from './data.js';
 import { showArchive } from './pages.js';
 import { tickBought } from './list.js';
+import { backup, backupHint, backupStatus, markLoaded } from './backup.js';
 
 pdfjs.GlobalWorkerOptions.workerSrc = './vendor/pdf.worker.min.mjs';
 
@@ -60,12 +61,11 @@ register('home', el => {
   if (!state.bons.length) {
     el.append(html(`<button class="drop">${icon('plus', 26)}<b>Ersten Bon hinzufügen</b><small>PDF von REWE, dm, Rossmann oder IKEA</small></button>`));
     $('.drop', el).onclick = pickFile;
-    el.append(tiles());
     return { title: 'Bonteiler', actions };
   }
 
-  el.append(html(`<section class="balance"><small>Du bekommst</small><div class="amount">${euro(owed)}</div>
-    ${Math.round(owed) ? '<button class="quiet" id="settle">Alles abgerechnet</button>' : ''}</section>`));
+  el.append(html(`<section class="balance"><small>${open.length ? 'Du bekommst noch' : 'Alles abgerechnet'}</small><div class="amount">${euro(owed)}</div>
+    ${Math.round(owed) ? '<button class="quiet" id="settle">Jetzt abrechnen</button>' : ''}</section>`));
   if ($('#settle', el)) $('#settle', el).onclick = () => {
     setSettled(open, true); render();
     toast('Abgerechnet und archiviert', { label: 'Rückgängig', fn: () => { setSettled(open, false); render(); } });
@@ -73,8 +73,8 @@ register('home', el => {
 
   el.append(html(`<button class="cta">${icon('plus', 20)}<span>Bon hinzufügen</span></button>`));
   $('.cta', el).onclick = pickFile;
-
-  el.append(tiles());
+  const hint = backupHint();
+  if (hint) el.append(hint);
 
   if (open.length) {
     el.append(html('<h2>Offen</h2>'));
@@ -90,20 +90,13 @@ register('home', el => {
   return { title: 'Bonteiler', actions };
 });
 
-function tiles() {
-  const nav = html('<nav class="tiles"></nav>');
-  const todo = state.list.filter(x => !x.done).length;
-  [['list', 'Einkaufsliste', () => go('list'), todo], ['stats', 'Auswertung', () => go('stats')], ['basket', 'Lebensmittel', () => go('products')], ['archive', 'Archiv', () => showArchive('all')]].forEach(([ic, label, fn, n]) => {
-    const b = html(`<button class="tile">${icon(ic, 22)}<span>${label}</span>${n ? `<i class="badge">${n}</i>` : ''}</button>`);
-    b.onclick = fn; nav.append(b);
-  });
-  return nav;
-}
-
 /* ---------- Ein Bon ---------- */
 register('bon', (el, r) => {
   const bon = state.bons.find(b => b.id === r.bon);
   if (!bon) { el.append(html('<p class="empty">Diesen Bon gibt es nicht mehr.</p>')); return { title: 'Bon' }; }
+  const split = html('<div class="split"><span>Wer zahlt was?</span><button class="quiet" id="rest"></button></div>');
+  $('#rest', split).onclick = () => shareRest(bon);
+  el.append(split);
   const ul = html('<ul id="items" class="card"></ul>');
   bon.items.forEach(item => {
     const li = document.createElement('li');
@@ -131,11 +124,9 @@ register('bon', (el, r) => {
   });
   el.append(ul);
   document.body.append(html('<footer id="bar"></footer>'));
-  renderBar(bon);
-  return {
-    title: `${bon.shop || 'REWE'} · ${fmtDate(bon.date, { day: 'numeric', month: 'short' })}`,
-    actions: [{ icon: 'half', label: 'Alles ½', fn: () => allHalf(bon) }, { icon: 'trash', label: 'Bon löschen', fn: () => removeBon(bon) }],
-  };
+  renderBar(bon); paintRest(bon);
+  const title = `${bon.shop || 'REWE'} · ${fmtDate(bon.date, { day: 'numeric', month: 'short' })}`;
+  return { title, actions: [{ icon: 'dots', label: 'Mehr', fn: () => bonMenu(bon, title) }] };
 });
 
 // Name antippen = umbenennen (wird für künftige Bons gemerkt)
@@ -202,11 +193,26 @@ function swipe(bon, li, item) {
   li.addEventListener('pointercancel', end);
 }
 
-// Alles ½: nur Artikel, die noch keiner Person zugeordnet sind; wird nicht gelernt
-function allHalf(bon) {
+function bonMenu(bon, title) {
+  const d = openSheet(title, `<h2>${esc(title)}</h2>
+    <ul class="card rows"><li><button class="row" id="remove"><span class="well">${icon('trash', 20)}</span><span class="grow"><b>Bon löschen</b></span></button></li></ul>
+    <p class="hint">Zum Umbenennen einfach auf den Namen eines Artikels tippen.</p>`);
+  $('#remove', d).onclick = () => { closeSheet(); removeBon(bon); };
+}
+
+// Taste „Rest teilen“: nach dem Teilen nimmt sie es zurück, ohne Rest verschwindet sie
+const restOf = bon => bon.items.filter(i => i.choice === 'ich' && !i.coupon);
+function paintRest(bon) {
+  const b = $('#rest'), undo = bon.items.some(i => i.bulk);
+  b.textContent = undo ? 'Teilen zurücknehmen' : 'Rest teilen';
+  b.classList.toggle('gone', !undo && !restOf(bon).length);
+}
+
+// Nur Artikel, die noch keiner Person zugeordnet sind; wird nicht gelernt
+function shareRest(bon) {
   const bulk = bon.items.filter(i => i.bulk);
   if (bulk.length) bulk.forEach(i => { i.choice = 'ich'; delete i.bulk; });
-  else bon.items.filter(i => i.choice === 'ich' && !i.coupon).forEach(i => { i.choice = 'halb'; i.bulk = true; });
+  else restOf(bon).forEach(i => { i.choice = 'halb'; i.bulk = true; });
   save(); render();
 }
 
@@ -235,16 +241,20 @@ function setChoice(bon, item, val, li) {
   else state.memory[item.key] = val;
   save();
   paint(item, li);
-  renderBar(bon);
+  renderBar(bon); paintRest(bon);
 }
 
 function renderBar(b) {
   $('#bar').innerHTML = `<div class="in">
       <div class="col"><small>Gesamt</small><span class="tot">${euro(b.total)}</span>
         ${b.mismatch ? `<small class="warn">${euro(b.mismatch)} offen</small>` : ''}</div>
-      <button class="done ${b.settled ? 'on' : ''}" aria-label="Abgerechnet" aria-pressed="${!!b.settled}">${icon('check', 18)}<span>Abgerechnet</span></button>
+      <button class="done ${b.settled ? 'on' : ''}">${b.settled ? icon('check', 18) : ''}<span>${b.settled ? 'Abgerechnet' : 'Abrechnen'}</span></button>
       <div class="col r"><small>Du bekommst</small><span class="her">${euro(herShare(b))}</span></div></div>`;
-  $('#bar .done').onclick = () => { setSettled([b], !b.settled); renderBar(b); };
+  $('#bar .done').onclick = () => {
+    const on = !b.settled;
+    setSettled([b], on); renderBar(b);
+    toast(on ? 'Abgerechnet und archiviert' : 'Bon ist wieder offen', { label: 'Rückgängig', fn: () => { setSettled([b], !on); render(); } });
+  };
 }
 
 /* ---------- Einstellungen ---------- */
@@ -256,22 +266,14 @@ register('settings', el => {
   }, 'Darstellung'));
   el.append(html(`<h2>Daten</h2>`));
   const card = html(`<ul class="card rows">
-    <li><button class="row" id="export"><span class="well">${icon('save', 20)}</span><span class="grow"><b>Sichern</b><small>${plural(state.bons.length, 'Bon', 'Bons')} als Datei speichern</small></span></button></li>
+    <li><button class="row" id="export"><span class="well">${icon('save', 20)}</span><span class="grow"><b>Sichern</b><small>${backupStatus()}</small></span></button></li>
     <li><button class="row" id="import"><span class="well">${icon('load', 20)}</span><span class="grow"><b>Laden</b><small>Aus einer Sicherung ergänzen</small></span></button></li></ul>`);
-  $('#export', card).onclick = exportData;
+  $('#export', card).onclick = backup;
   $('#import', card).onclick = () => $('#jsonFile').click();
   el.append(card, html(`<p class="empty">Alles bleibt auf diesem Gerät.<br>Version ${VERSION}</p>`));
   return { title: 'Einstellungen' };
 });
 
-function exportData() {
-  const blob = new Blob([JSON.stringify(state, null, 1)], { type: 'application/json' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `bonteiler-${new Date().toISOString().slice(0, 10)}.json`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-}
 $('#jsonFile').onchange = async e => {
   const f = e.target.files[0]; e.target.value = '';
   if (!f) return;
@@ -286,6 +288,7 @@ $('#jsonFile').onchange = async e => {
     state.cats = Object.assign({}, data.cats, state.cats);
     const onList = new Set(state.list.map(x => productId(x.name)));
     if (Array.isArray(data.list)) state.list.push(...data.list.filter(x => x?.name && !onList.has(productId(x.name))));
+    markLoaded(data.bons);
     sortBons();
     save(); render();
     toast(`${neu.length} Bons geladen`);

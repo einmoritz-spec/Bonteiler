@@ -1,6 +1,6 @@
-const VERSION = 'bonteiler-1798398950';
+const VERSION = 'bonteiler-1798532798';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'core.js', 'pages.js', 'list.js', 'data.js', 'categories.js', 'parser.js', 'version.js', 'manifest.webmanifest',
-  'vendor/inter.woff2', 'vendor/pdf.min.mjs', 'vendor/pdf.worker.min.mjs', 'icons/bon-192.png', 'icons/bon-512.png'];
+  'backup.js', 'vendor/inter.woff2', 'vendor/pdf.min.mjs', 'vendor/pdf.worker.min.mjs', 'icons/bon-192.png', 'icons/bon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));

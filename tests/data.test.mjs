@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { entries, products, unitPrice, buckets, previous, groupSum, inRange, shiftMonth, ownPrice } from '../data.js';
+import { entries, products, unitPrice, buckets, previous, groupSum, topRest, inRange, shiftMonth, ownPrice } from '../data.js';
 
 const item = (name, price, o = {}) => ({ raw: name, key: name.toUpperCase(), name, price, qty: 1, choice: 'ich', ...o });
 const bon = (date, items, o = {}) => ({ id: date, shop: 'REWE', date, time: '10:00', items, total: items.reduce((s, i) => s + i.price, 0) + (o.mismatch || 0), ...o });
@@ -27,11 +27,27 @@ test('Stückpreis ohne Pfand, Kilopreis bei Gewicht', () => {
   assert.equal(unitPrice({ price: 250, qty: 2, pfand: 50 }), 100);
   assert.equal(unitPrice({ price: 150, qty: '0,5 kg', unit: 300 }), 300);
 });
-test('Säulen je Tag, Monat und gesamt', () => {
-  const d = buckets(all, 'month', '2026-01', price);
-  assert.equal(d.length, 31); assert.equal(d[4].value, 420); assert.equal(d[30].value, 300);
+test('Monat in Kalenderwochen, am Monatsrand gekürzt', () => {
+  // Januar 2026 beginnt an einem Donnerstag und endet an einem Samstag
+  const w = buckets(all, 'month', '2026-01', price);
+  assert.deepEqual(w.map(b => [+b.key.slice(8), +b.end.slice(8)]), [[1, 4], [5, 11], [12, 18], [19, 25], [26, 31]]);
+  assert.deepEqual(w.map(b => b.value), [0, 420, 0, 0, 300]);
+});
+test('Wochen decken jeden Monat lückenlos ab', () => {
+  // Februar 2027 beginnt montags (genau 4 Wochen), August 2026 beginnt samstags (6 Wochen)
+  assert.equal(buckets(all, 'month', '2027-02', price).length, 4);
+  const aug = buckets(all, 'month', '2026-08', price);
+  assert.equal(aug.length, 6); assert.equal(aug[0].end, '2026-08-02'); assert.equal(aug[5].key, '2026-08-31'); assert.equal(aug[5].end, '2026-08-31');
+});
+test('Säulen je Monat und gesamt', () => {
   assert.equal(buckets(all, 'year', '2026', price)[0].value, 720);
   assert.deepEqual(buckets(all, 'all', '', price).map(b => b.key), ['2025-12', '2026-01']);
+});
+test('fünf größte zuerst, der Rest getrennt und ohne Nullzeilen', () => {
+  const rows = [9, 7, 5, 4, 3, 2, 0.2, -1].map((value, id) => ({ id, value }));
+  const { top, rest } = topRest(rows, 5);
+  assert.deepEqual(top.map(r => r.value), [9, 7, 5, 4, 3]); assert.deepEqual(rest.map(r => r.value), [2, -1]);
+  assert.equal(topRest(rows.slice(0, 5), 5).rest.length, 0);
 });
 test('laufender Zeitraum wird nur bis zum gleichen Tag verglichen', () => {
   const p = previous(all, 'month', '2026-01', '2026-01-10');

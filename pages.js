@@ -1,7 +1,7 @@
 // Archiv, Lebensmittel und Auswertung
 import { CATEGORIES, CAT, norm } from './categories.js';
-import { entries, products, productId, SORTS, unitPrice, buckets, previous, groupSum, inRange, shiftPeriod, isoDay, shopOf } from './data.js';
-import { $, $$, esc, euro, fmtDate, plural, state, save, catOf, icon, go, render, register, replaceRoute, html, toast, segmented, picker, searchField, pickCategory, bonRow } from './core.js';
+import { entries, products, productId, SORTS, unitPrice, buckets, previous, groupSum, topRest, inRange, shiftPeriod, isoDay, shopOf } from './data.js';
+import { $, $$, esc, euro, fmtDate, plural, state, save, catOf, icon, go, render, register, replaceRoute, html, toast, segmented, filterSearch, pickCategory, bonRow } from './core.js';
 
 import { addToList } from './list.js';
 
@@ -20,17 +20,14 @@ register('archive', el => {
   const years = [...new Set(state.bons.map(b => b.date.slice(0, 4)))].sort().reverse();
   const list = html('<div></div>');
   const draw = () => drawArchive(list);
-  const filters = html('<div class="picks"></div>');
-  filters.append(
-    picker('Zeitraum', [['', 'Alle Zeiten'], ['m0', 'Dieser Monat'], ['m1', 'Letzter Monat'], ['q', 'Letzte 3 Monate'], ...years.map(y => [y, y])], A.range, v => { A.range = v; draw(); }),
-    picker('Laden', shopOptions(), A.shop, v => { A.shop = v; draw(); }));
-  el.append(
-    searchField('Laden oder Artikel suchen', A.q, v => { A.q = v; draw(); }),
-    segmented([['all', 'Alle'], ['open', 'Offen'], ['done', 'Abgerechnet']], A.status, v => { A.status = v; draw(); }, 'Status'),
-    filters, list);
+  el.append(filterSearch('Laden oder Artikel suchen', A, [
+    { key: 'status', label: 'Status', neutral: 'all', wide: true, options: [['all', 'Alle'], ['open', 'Offen'], ['done', 'Abgerechnet']] },
+    { key: 'range', label: 'Zeitraum', options: [['', 'Alle Zeiten'], ['m0', 'Dieser Monat'], ['m1', 'Letzter Monat'], ['q', 'Letzte 3 Monate'], ...years.map(y => [y, y])] },
+    { key: 'shop', label: 'Laden', options: shopOptions() },
+  ], draw), list);
   draw();
   return { title: 'Archiv' };
-});
+}, () => Object.assign(A, { q: '', status: 'all', shop: '', range: '' }));
 
 function drawArchive(el) {
   const q = norm(A.q.trim()), t = today();
@@ -44,7 +41,7 @@ function drawArchive(el) {
     found.push({ b, hits });
   }
   el.innerHTML = '';
-  if (!found.length) { el.append(empty(state.bons.length ? 'Kein Bon passt zu dieser Auswahl.' : 'Noch keine Bons.')); return; }
+  if (!found.length) { el.append(empty(state.bons.length ? 'Kein Bon passt zu dieser Auswahl.' : 'Noch keine Bons.')); return ''; }
 
   const filtered = q || A.shop || A.range;
   if (filtered) el.append(html(`<p class="count">${plural(found.length, 'Bon', 'Bons')} · ${euro(found.reduce((s, f) => s + f.b.total, 0))}</p>`));
@@ -61,6 +58,7 @@ function drawArchive(el) {
     $('summary', d).onclick = () => { if (!filtered) openMonths.set(ym, !d.open); };
     el.append(d);
   }
+  return plural(found.length, 'Bon', 'Bons');
 }
 
 /* ---------- Lebensmittel ---------- */
@@ -68,15 +66,14 @@ const P = { q: '', cat: 'food', shop: '', sort: 'last', limit: 60 };
 
 register('products', el => {
   const list = html('<div></div>');
-  const draw = () => { P.limit = 60; drawProducts(list); };
-  const filters = html('<div class="picks"></div>');
-  filters.append(
-    picker('Kategorie', [['food', 'Lebensmittel'], ['', 'Alle Artikel'], ...CATEGORIES.filter(c => c.id !== 'pfand').map(c => [c.id, c.name])], P.cat, v => { P.cat = v; draw(); }, 'food'),
-    picker('Laden', shopOptions(), P.shop, v => { P.shop = v; draw(); }),
-    picker('Sortierung', [['last', 'Zuletzt gekauft'], ['count', 'Am häufigsten'], ['total', 'Am meisten ausgegeben'], ['name', 'Von A bis Z']], P.sort, v => { P.sort = v; draw(); }, 'last'));
-  el.append(searchField('Artikel suchen', P.q, v => { P.q = v; draw(); }), filters, list);
+  const draw = () => { P.limit = 60; return drawProducts(list); };
+  el.append(filterSearch('Artikel suchen', P, [
+    { key: 'cat', label: 'Kategorie', neutral: 'food', options: [['food', 'Lebensmittel'], ['', 'Alle Artikel'], ...CATEGORIES.filter(c => c.id !== 'pfand').map(c => [c.id, c.name])] },
+    { key: 'shop', label: 'Laden', options: shopOptions() },
+    { key: 'sort', label: 'Sortierung', neutral: 'last', options: [['last', 'Zuletzt gekauft'], ['count', 'Am häufigsten'], ['total', 'Höchste Ausgaben'], ['name', 'Von A bis Z']] },
+  ], draw), list);
   drawProducts(list);
-  return { title: 'Lebensmittel' };
+  return { title: 'Artikel' };
 });
 
 function productRow(p) {
@@ -93,7 +90,7 @@ function drawProducts(el) {
     .filter(p => (P.cat === 'food' ? CAT[p.cat].food : !P.cat || p.cat === P.cat) && (!q || norm(p.name).includes(q)))
     .sort(SORTS[P.sort]);
   el.innerHTML = '';
-  if (!all.length) { el.append(empty(state.bons.length ? 'Kein Artikel passt zu dieser Auswahl.' : 'Noch keine Artikel. Füge zuerst einen Bon hinzu.')); return; }
+  if (!all.length) { el.append(empty(state.bons.length ? 'Kein Artikel passt zu dieser Auswahl.' : 'Noch keine Artikel. Füge zuerst einen Bon hinzu.')); return ''; }
   el.append(html(`<p class="count">${plural(all.length, 'Artikel', 'Artikel')} · ${euro(all.reduce((s, p) => s + p.total, 0))}</p>`));
   const card = html('<ul class="card rows"></ul>');
   card.append(...all.slice(0, P.limit).map(productRow));
@@ -103,6 +100,7 @@ function drawProducts(el) {
     more.onclick = () => { P.limit += 100; drawProducts(el); };
     el.append(more);
   }
+  return plural(all.length, 'Artikel', 'Artikel');
 }
 
 /* ---------- Ein Artikel ---------- */
@@ -162,11 +160,11 @@ function priceLine(buys, per) {
 
 /* ---------- Auswertung ---------- */
 // Startet als Überblick; ein Tipp auf Kategorie oder Laden öffnet dieselbe Seite nur dafür.
-const S = { mode: 'month', at: '', own: false };
+const S = { mode: 'month', at: '', own: false, allCats: false };
 
 register('stats', (el, r) => {
   const t = today();
-  if (!state.bons.length) { el.append(empty('Sobald du Bons hinzufügst, siehst du hier, wofür wie viel ausgegeben wurde.')); return { title: 'Auswertung' }; }
+  if (!state.bons.length) { el.append(empty('Sobald du Bons hinzufügst, siehst du hier, wofür wie viel ausgegeben wurde.')); return { title: 'Ausgaben' }; }
   const dates = state.bons.map(b => b.date).sort(), firstDay = dates[0], lastDay = dates.at(-1);
   const newest = lastDay > t ? lastDay : t;
   if (!S.at) S.at = lastDay.slice(0, 7);
@@ -212,7 +210,7 @@ register('stats', (el, r) => {
 
   if (!list.length) el.append(empty('In diesem Zeitraum gibt es keine Einkäufe.'));
   else {
-    if (!r.cat) el.append(...ranking('Kategorien', groupSum(list, e => e.cat, val), sum, id => ({ ic: id, name: CAT[id].name }), id => go('stats', { ...only(r), cat: id })));
+    if (!r.cat) el.append(...ranking('Kategorien', groupSum(list, e => e.cat, val), sum, id => ({ ic: id, name: CAT[id].name }), id => go('stats', { ...only(r), cat: id }), 'Kategorien'));
     else {
       const top = products(list.map(e => ({ ...e, price: val(e) }))).filter(p => p.total > 0).sort(SORTS.total).slice(0, 10);
       if (top.length) {
@@ -226,21 +224,33 @@ register('stats', (el, r) => {
       if (byShop.length > 1) el.append(...ranking('Läden', byShop, sum, id => ({ name: id }), id => go('stats', { ...only(r), shop: id })));
     }
   }
-  return { title: [r.shop, r.cat && CAT[r.cat].name].filter(Boolean).join(' · ') || 'Auswertung' };
+  return { title: [r.shop, r.cat && CAT[r.cat].name].filter(Boolean).join(' · ') || 'Ausgaben' };
 });
 const only = r => ({ ...(r.cat && { cat: r.cat }), ...(r.shop && { shop: r.shop }) });
 
-function ranking(title, rows, sum, label, onPick) {
+// Mit „many“ stehen nur die fünf größten da, ein Tipp auf die letzte Zeile zeigt alle.
+function ranking(title, rows, sum, label, onPick, many) {
   const max = Math.max(...rows.map(x => x.value), 1), plus = rows.reduce((s, x) => s + Math.max(0, x.value), 0);
   const ul = html('<ul class="card rows"></ul>');
-  for (const x of rows) {
-    if (!Math.round(x.value)) continue;
+  const { top, rest } = topRest(rows, many && !S.allCats ? 5 : rows.length);
+  const line = x => {
     const { ic, name } = label(x.id);
     const li = html(`<li><button class="row">${ic ? `<span class="well">${icon(ic, 21)}</span>` : ''}<span class="grow">
       <span class="line2"><b>${esc(name)}</b><span class="num">${euro(x.value)}</span></span>
       ${x.value > 0 ? `<span class="line2 meter"><span class="tube"><i style="width:${Math.max(3, x.value / max * 100).toFixed(1)}%"></i></span><small>${Math.round(x.value / plus * 100)} %</small></span>` : ''}</span></button></li>`);
     $('button', li).onclick = () => onPick(x.id);
-    ul.append(li);
+    return li;
+  };
+  ul.append(...top.map(line));
+  if (rest.length) {
+    const more = html(`<li><button class="more">Alle ${top.length + rest.length} ${many}</button></li>`);
+    $('button', more).onclick = () => {
+      S.allCats = true; // bleibt offen, wenn man aus einer Kategorie zurückkommt
+      const added = rest.map(line);
+      more.replaceWith(...added);
+      $('button', added[0]).focus({ preventScroll: true });
+    };
+    ul.append(more);
   }
   return ul.children.length ? [html(`<h2>${title}</h2>`), ul] : [];
 }
@@ -248,11 +258,13 @@ function ranking(title, rows, sum, label, onPick) {
 // Säulen zum Antippen, Darüberwischen oder per Pfeiltasten: die Zeile darüber zeigt den Wert
 function columns(bars, summary) {
   const max = Math.max(...bars.map(b => b.value), 1), len = bars[0].key.length;
-  const full = k => len === 10 ? fmtDate(k, { weekday: 'long', day: 'numeric', month: 'long' }) : len === 7 ? monthName(k) : k;
-  const short = (k, n) => len === 10 ? (n === 0 || (n + 1) % 5 === 0 ? n + 1 : '') : len === 7 ? fmtDate(k + '-01', { month: bars.length > 12 ? 'narrow' : 'short' }).slice(0, bars.length > 8 ? 1 : 3) : k;
+  const weekly = len === 10, day = d => +d.slice(8);
+  const full = b => !weekly ? (len === 7 ? monthName(b.key) : b.key)
+    : (b.key === b.end ? '' : `${day(b.key)}. bis `) + fmtDate(b.end, { day: 'numeric', month: 'long' });
+  const short = ({ key: k, end }) => weekly ? (k === end ? day(k) : `${day(k)}–${day(end)}`) : len === 7 ? fmtDate(k + '-01', { month: bars.length > 12 ? 'narrow' : 'short' }).slice(0, bars.length > 8 ? 1 : 3) : k;
   const el = html(`<div class="chart"><p class="read" aria-live="polite">${summary}</p>
-    <div class="cols ${bars.length > 14 ? 'dense' : ''}" tabindex="0" role="group" aria-label="Ausgaben im Verlauf, Pfeiltasten zum Durchgehen">${bars.map((b, n) =>
-    `<div class="col" title="${esc(full(b.key))}: ${euro(b.value)}"><span><i style="height:${b.value > 0 ? Math.max(6, b.value / max * 100).toFixed(1) : 0}%"></i></span><em>${short(b.key, n)}</em></div>`).join('')}</div></div>`);
+    <div class="cols ${weekly ? 'weeks' : bars.length > 14 ? 'dense' : ''}" tabindex="0" role="group" aria-label="Ausgaben im Verlauf, Pfeiltasten zum Durchgehen">${bars.map(b =>
+    `<div class="col" title="${esc(full(b))}: ${euro(b.value)}">${weekly ? `<b>${Math.round(b.value) ? euro(Math.round(b.value / 100) * 100).replace(',00', '') : ''}</b>` : ''}<span><i style="height:${b.value > 0 ? Math.max(6, b.value / max * 100).toFixed(1) : 0}%"></i></span><em>${short(b)}</em></div>`).join('')}</div></div>`);
   const cols = $('.cols', el), read = $('.read', el);
   let sel = -1;
   const pick = n => {
@@ -262,7 +274,7 @@ function columns(bars, summary) {
     cols.classList.toggle('picked', n >= 0);
     if (n < 0) { read.textContent = summary; return; }
     const b = bars[n];
-    read.innerHTML = `${esc(full(b.key))} · <b>${euro(b.value)}</b>`;
+    read.innerHTML = `${esc(full(b))} · <b>${euro(b.value)}</b>`;
     if (len === 7 && b.value) {
       const go2 = html(`<button class="link">Ansehen</button>`);
       go2.onclick = () => { S.mode = 'month'; S.at = b.key; render(); };
