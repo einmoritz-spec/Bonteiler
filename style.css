@@ -116,14 +116,29 @@ main > h2 + .seg { margin-top: 0; }
 .search input::-webkit-search-cancel-button { filter: grayscale(1); }
 ::placeholder { color: var(--muted); opacity: .85; }
 
-.picks { display: flex; gap: 12px; margin: var(--gap) -18px 0; padding: 4px 18px 12px; overflow-x: auto; scrollbar-width: none; }
-.picks::-webkit-scrollbar { display: none; }
-.pick { position: relative; flex: 1 0 auto; }
-.pick select { -webkit-appearance: none; appearance: none; width: 100%; border: 0; border-radius: 999px; padding: 12px 36px 12px 18px; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.find-row { display: flex; align-items: center; gap: 12px; }
+.find .search { flex: 1; min-width: 0; }
+.find .round { width: 50px; height: 50px; }
+.find .round.set { color: var(--accent-ink); }
+.find .round.set::before { content: ''; position: absolute; top: 12px; right: 12px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.active { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+.active:empty { display: none; }
+.active button { display: flex; align-items: center; gap: 6px; min-height: 40px; max-width: 100%; padding: 0 11px 0 16px; border-radius: 999px; background: var(--face); box-shadow: var(--raise-sm); font-size: 13.5px; font-weight: 600; color: var(--accent-ink); }
+.active button:active { background: var(--dip); box-shadow: var(--press-sm); }
+.active span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fields { display: grid; gap: 16px; margin-bottom: 24px; }
+.field-row { display: flex; align-items: center; gap: 12px; }
+.field-row > span { width: 80px; flex: none; padding-left: 6px; font-size: 13.5px; color: var(--muted); }
+#sheet .cta { height: 54px; font-size: 15.5px; }
+#sheet .cta + .quiet { margin-top: 16px; }
+.quiet:disabled { opacity: .4; box-shadow: none; background: none; cursor: default; }
+
+.pick { position: relative; flex: 1; min-width: 0; }
+.pick select { -webkit-appearance: none; appearance: none; width: 100%; border: 0; border-radius: 999px; padding: 12px 36px 12px 18px; text-overflow: ellipsis; font-size: 13.5px; font-weight: 600; cursor: pointer; }
 .pick select option { background: var(--bg); color: var(--text); }
 .pick::after { content: ''; position: absolute; right: 18px; top: 50%; width: 7px; height: 7px; margin-top: -6px; border: solid var(--muted); border-width: 0 1.7px 1.7px 0; transform: rotate(45deg); pointer-events: none; }
 .pick.set select { color: var(--accent-ink); }
-.picks + div > .card:first-child, .picks + div > .month:first-child { margin-top: 10px; }
+.find + div > .card:first-child { margin-top: 24px; }
 
 /* ---------- Startseite ---------- */
 .balance { text-align: center; padding: 26px 0 34px; }
