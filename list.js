@@ -85,8 +85,7 @@ register('list', el => {
     });
     const open = all.filter(o => !o.x.done), done = all.filter(o => o.x.done);
     const priced = open.filter(o => o.cost !== null), without = open.length - priced.length;
-    if (priced.length) body.append(html(`<section class="sum"><small>Kostet ungefähr</small><div class="big">${euro(priced.reduce((s, o) => s + o.cost, 0))}</div>
-      ${without ? `<small>${plural(without, 'Artikel', 'Artikel')} noch ohne Preis</small>` : ''}</section>`));
+    if (priced.length) body.append(html(`<p class="sum"><small>Kostet ungefähr${without ? ` · ${without} ohne Preis` : ''}</small><b>${euro(priced.reduce((s, o) => s + o.cost, 0))}</b></p>`));
 
     // Eine Karte, sortiert nach Kategorie: so steht zusammen, was im Laden zusammensteht
     const order = CATEGORIES.map(c => c.id);
