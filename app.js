@@ -5,6 +5,7 @@ import { $, esc, euro, fmtDate, plural, state, save, sortBons, herShare, setSett
 import { productId } from './data.js';
 import { showArchive } from './pages.js';
 import { tickBought } from './list.js';
+import { backup, backupHint, backupStatus, markLoaded } from './backup.js';
 
 pdfjs.GlobalWorkerOptions.workerSrc = './vendor/pdf.worker.min.mjs';
 
@@ -73,6 +74,8 @@ register('home', el => {
 
   el.append(html(`<button class="cta">${icon('plus', 20)}<span>Bon hinzufügen</span></button>`));
   $('.cta', el).onclick = pickFile;
+  const hint = backupHint();
+  if (hint) el.append(hint);
 
   el.append(tiles());
 
@@ -256,22 +259,14 @@ register('settings', el => {
   }, 'Darstellung'));
   el.append(html(`<h2>Daten</h2>`));
   const card = html(`<ul class="card rows">
-    <li><button class="row" id="export"><span class="well">${icon('save', 20)}</span><span class="grow"><b>Sichern</b><small>${plural(state.bons.length, 'Bon', 'Bons')} als Datei speichern</small></span></button></li>
+    <li><button class="row" id="export"><span class="well">${icon('save', 20)}</span><span class="grow"><b>Sichern</b><small>${backupStatus()}</small></span></button></li>
     <li><button class="row" id="import"><span class="well">${icon('load', 20)}</span><span class="grow"><b>Laden</b><small>Aus einer Sicherung ergänzen</small></span></button></li></ul>`);
-  $('#export', card).onclick = exportData;
+  $('#export', card).onclick = backup;
   $('#import', card).onclick = () => $('#jsonFile').click();
   el.append(card, html(`<p class="empty">Alles bleibt auf diesem Gerät.<br>Version ${VERSION}</p>`));
   return { title: 'Einstellungen' };
 });
 
-function exportData() {
-  const blob = new Blob([JSON.stringify(state, null, 1)], { type: 'application/json' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `bonteiler-${new Date().toISOString().slice(0, 10)}.json`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-}
 $('#jsonFile').onchange = async e => {
   const f = e.target.files[0]; e.target.value = '';
   if (!f) return;
@@ -286,6 +281,7 @@ $('#jsonFile').onchange = async e => {
     state.cats = Object.assign({}, data.cats, state.cats);
     const onList = new Set(state.list.map(x => productId(x.name)));
     if (Array.isArray(data.list)) state.list.push(...data.list.filter(x => x?.name && !onList.has(productId(x.name))));
+    markLoaded(data.bons);
     sortBons();
     save(); render();
     toast(`${neu.length} Bons geladen`);
