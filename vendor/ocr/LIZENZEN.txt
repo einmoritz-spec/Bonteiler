@@ -1,0 +1,3 @@
+det.onnx, rec.onnx, dict.txt: PP-OCRv6 tiny von PaddleOCR (PaddlePaddle), Apache-2.0, unverändert aus npm @img-text-selection/model-ppocrv6-tiny 1.1.0 (dict.txt aus @rustors/model-ppocrv6-tiny 0.3.2)
+ort-wasm-simd-threaded.*: onnxruntime-web (Microsoft), MIT
+engine.min.mjs: gebündelt aus ppu-paddle-ocr 6.12.0 (MIT), ppu-ocv (MIT) und onnxruntime-web, siehe tools/ocr-engine.js

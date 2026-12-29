@@ -1,5 +1,8 @@
-const VERSION = 'bonteiler-1798532798';
-const FILES = ['./', 'index.html', 'style.css', 'app.js', 'core.js', 'pages.js', 'list.js', 'data.js', 'categories.js', 'parser.js', 'version.js', 'manifest.webmanifest',
+const VERSION = 'bonteiler-1798534418';
+// Texterkennung (21 MB): erst beim ersten Foto geladen und über Updates hinweg behalten.
+// Nur erhöhen, wenn sich etwas in vendor/ocr ändert.
+const OCR = 'bonteiler-ocr-1';
+const FILES = ['./', 'index.html', 'style.css', 'app.js', 'core.js', 'pages.js', 'list.js', 'data.js', 'categories.js', 'parser.js', 'reader.js', 'receipt.js', 'rows.js', 'ocr-worker.js', 'version.js', 'manifest.webmanifest',
   'backup.js', 'vendor/inter.woff2', 'vendor/pdf.min.mjs', 'vendor/pdf.worker.min.mjs', 'icons/bon-192.png', 'icons/bon-512.png'];
 
 self.addEventListener('install', e => {
@@ -8,14 +11,14 @@ self.addEventListener('install', e => {
 
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(
-    keys.filter(k => k !== VERSION && k !== 'share-inbox').map(k => caches.delete(k))
+    keys.filter(k => k !== VERSION && k !== OCR && k !== 'share-inbox').map(k => caches.delete(k))
   )).then(() => self.clients.claim()));
 });
 
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
 
-  // Share Target: geteilte PDFs zwischenspeichern und App öffnen
+  // Share Target: geteilte Bons zwischenspeichern und App öffnen
   if (e.request.method === 'POST' && url.pathname.endsWith('/share')) {
     e.respondWith((async () => {
       const form = await e.request.formData();
@@ -30,6 +33,16 @@ self.addEventListener('fetch', e => {
   }
 
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+  if (url.pathname.includes('/vendor/ocr/')) {
+    e.respondWith(caches.open(OCR).then(async c => {
+      const hit = await c.match(e.request.url);
+      if (hit) return hit;
+      const res = await fetch(e.request);
+      if (res.ok) await c.put(e.request.url, res.clone()).catch(() => {});
+      return res;
+    }));
+    return;
+  }
   // Netzwerk zuerst (damit Updates ankommen), offline aus dem Cache. „no-cache“ fragt immer beim
   // Server nach: sonst mischt der Browser bis zu zehn Minuten lang alte und neue Dateien.
   e.respondWith(
