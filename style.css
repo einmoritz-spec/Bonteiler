@@ -133,11 +133,6 @@ main > h2 + .seg { margin-top: 0; }
 .cta { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; height: 62px; border-radius: 999px; background: var(--hot); color: #fff;
   font-size: 16.5px; font-weight: 600; letter-spacing: -.01em; box-shadow: -5px -5px 14px var(--lit), 7px 10px 22px var(--dark), var(--hot-key); transition: box-shadow .2s var(--ease), transform .2s var(--ease); }
 .cta:active { box-shadow: var(--hot-press); transform: scale(.985); }
-.remind { display: flex; align-items: center; margin-top: 24px; padding: 0 8px 0 16px; border-radius: 24px; }
-.remind .row { flex: 1; min-width: 0; padding: 11px 0; }
-.remind .later { width: 44px; height: 44px; display: grid; place-items: center; flex: none; color: var(--muted); transform: rotate(45deg); }
-.remind button { transition: opacity .15s; }
-.remind button:active { opacity: .55; }
 .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 24px; }
 .tile { display: flex; align-items: center; gap: 11px; position: relative; min-width: 0; min-height: 64px; padding: 0 16px; border-radius: 24px; font-size: 14px; font-weight: 600; box-shadow: var(--raise); }
 .tile span { flex: 1; min-width: 0; }
@@ -145,6 +140,12 @@ main > h2 + .seg { margin-top: 0; }
 @media (max-width: 359px) { .tiles { gap: 12px; } .tile { gap: 8px; padding: 0 11px; font-size: 13px; } }
 .drop { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; padding: 72px 20px; border-radius: 32px; background: var(--dip); box-shadow: var(--press); }
 .drop .ic { color: var(--accent-ink); margin-bottom: 8px; }
+
+.remind { display: flex; align-items: center; margin-top: 24px; padding: 0 8px 0 16px; border-radius: 24px; }
+.remind .row { flex: 1; min-width: 0; padding: 11px 0; }
+.remind .later { width: 44px; height: 44px; display: grid; place-items: center; flex: none; color: var(--muted); transform: rotate(45deg); }
+.remind button { transition: opacity .15s; }
+.remind button:active { opacity: .55; }
 
 .bon { display: flex; align-items: center; gap: 14px; }
 .bon-main { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; padding: 14px 0; }
