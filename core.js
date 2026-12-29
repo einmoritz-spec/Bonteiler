@@ -61,6 +61,8 @@ const ICONS = {
   load: '<path d="M12 15V4M7 9l5-5 5 5M5 20h14"/>',
   up: '<path d="M7 17L17 7M9 7h8v8"/>',
   down: '<path d="M7 7l10 10M17 9v8H9"/>',
+  filter: '<path d="M5 8h14M8 12.5h8M10.5 17h3"/>',
+  close: '<path d="M8 8l8 8M16 8l-8 8"/>',
   list: '<path d="M10 7h9M10 12h9M10 17h9M4.5 7l1 1 1.8-2M4.5 12l1 1 1.8-2M4.5 17l1 1 1.8-2"/>',
   minus: '<path d="M6 12h12"/>',
   home: '<path d="M4 11.5L12 4l8 7.5M6 10v9.5h12V10"/>',
@@ -190,12 +192,63 @@ export function searchField(placeholder, value, onInput) {
   return el;
 }
 
+// Suche mit Filter-Taste. Die Auswahl liegt in einem Blatt von unten; was vom Normalfall abweicht,
+// steht als Chip unter der Suche und lässt sich dort wegtippen.
+// fields: { key, label, options, neutral?, wide? } – wide = Umschalter statt Auswahlfeld.
+// draw zeichnet die Liste neu und liefert die Trefferzahl als Text („12 Bons“) oder '' ohne Treffer.
+export function filterSearch(placeholder, values, fields, draw) {
+  const el = html('<div class="find"><div class="find-row"></div><div class="active"></div></div>');
+  const btn = html(`<button class="round" aria-haspopup="dialog">${icon('filter', 21)}</button>`);
+  const chips = $('.active', el);
+  const neutral = f => f.neutral ?? '';
+  const changed = () => fields.filter(f => values[f.key] !== neutral(f));
+  const paint = () => {
+    const on = changed();
+    btn.classList.toggle('set', on.length > 0);
+    btn.setAttribute('aria-label', on.length ? `Filter, ${on.length} aktiv` : 'Filter');
+    chips.replaceChildren(...on.map(f => {
+      const name = f.options.find(([v]) => v === values[f.key])?.[1] ?? values[f.key];
+      const chip = html(`<button aria-label="${esc(`${f.label} ${name} entfernen`)}"><span>${esc(name)}</span>${icon('close', 16)}</button>`);
+      chip.onclick = () => { values[f.key] = neutral(f); paint(); draw(); btn.focus({ preventScroll: true }); };
+      return chip;
+    }));
+  };
+  btn.onclick = () => {
+    const d = openSheet('Filter', '<h2>Filter</h2><div class="fields"></div><button class="cta"></button><button class="quiet">Zurücksetzen</button>');
+    const show = $('.cta', d), reset = $('.quiet', d);
+    const update = () => {
+      paint();
+      const n = draw();
+      show.textContent = n ? `${n} anzeigen` : 'Keine Treffer';
+      reset.disabled = !changed().length;
+    };
+    const fill = () => $('.fields', d).replaceChildren(...fields.map(f => {
+      const set = v => { values[f.key] = v; update(); };
+      if (f.wide) return segmented(f.options, values[f.key], set, f.label);
+      const row = html(`<div class="field-row"><span aria-hidden="true">${esc(f.label)}</span></div>`);
+      row.append(picker(f.label, f.options, values[f.key], set, neutral(f)));
+      return row;
+    }));
+    show.onclick = () => d.close();
+    reset.onclick = () => { fields.forEach(f => { values[f.key] = neutral(f); }); fill(); update(); };
+    fill(); update();
+    show.focus({ preventScroll: true });
+  };
+  $('.find-row', el).append(searchField(placeholder, values.q, v => { values.q = v; draw(); }), btn);
+  paint();
+  return el;
+}
+
 export function closeSheet() { $('#sheet')?.close(); }
 // Auswahl, die von unten hereinkommt; ein Tipp daneben schließt sie
 export function openSheet(label, inner) {
   const d = html(`<dialog id="sheet" aria-label="${esc(label)}">${inner}</dialog>`);
   document.body.append(d);
-  d.addEventListener('click', e => { if (e.target === d) d.close(); });
+  d.addEventListener('click', e => {
+    // der Rand des Blatts gehört auch zum dialog-Element, nur wirklich daneben zählt
+    const r = d.getBoundingClientRect();
+    if (e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) d.close();
+  });
   d.onclose = () => d.remove();
   d.showModal();
   return d;

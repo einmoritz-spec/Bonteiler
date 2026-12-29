@@ -1,7 +1,7 @@
 // Archiv, Lebensmittel und Auswertung
 import { CATEGORIES, CAT, norm } from './categories.js';
 import { entries, products, productId, SORTS, unitPrice, buckets, previous, groupSum, inRange, shiftPeriod, isoDay, shopOf } from './data.js';
-import { $, $$, esc, euro, fmtDate, plural, state, save, catOf, icon, go, render, register, replaceRoute, html, toast, segmented, picker, searchField, pickCategory, bonRow } from './core.js';
+import { $, $$, esc, euro, fmtDate, plural, state, save, catOf, icon, go, render, register, replaceRoute, html, toast, segmented, filterSearch, pickCategory, bonRow } from './core.js';
 
 import { addToList } from './list.js';
 
@@ -20,14 +20,11 @@ register('archive', el => {
   const years = [...new Set(state.bons.map(b => b.date.slice(0, 4)))].sort().reverse();
   const list = html('<div></div>');
   const draw = () => drawArchive(list);
-  const filters = html('<div class="picks"></div>');
-  filters.append(
-    picker('Zeitraum', [['', 'Alle Zeiten'], ['m0', 'Dieser Monat'], ['m1', 'Letzter Monat'], ['q', 'Letzte 3 Monate'], ...years.map(y => [y, y])], A.range, v => { A.range = v; draw(); }),
-    picker('Laden', shopOptions(), A.shop, v => { A.shop = v; draw(); }));
-  el.append(
-    searchField('Laden oder Artikel suchen', A.q, v => { A.q = v; draw(); }),
-    segmented([['all', 'Alle'], ['open', 'Offen'], ['done', 'Abgerechnet']], A.status, v => { A.status = v; draw(); }, 'Status'),
-    filters, list);
+  el.append(filterSearch('Laden oder Artikel suchen', A, [
+    { key: 'status', label: 'Status', neutral: 'all', wide: true, options: [['all', 'Alle'], ['open', 'Offen'], ['done', 'Abgerechnet']] },
+    { key: 'range', label: 'Zeitraum', options: [['', 'Alle Zeiten'], ['m0', 'Dieser Monat'], ['m1', 'Letzter Monat'], ['q', 'Letzte 3 Monate'], ...years.map(y => [y, y])] },
+    { key: 'shop', label: 'Laden', options: shopOptions() },
+  ], draw), list);
   draw();
   return { title: 'Archiv' };
 }, () => Object.assign(A, { q: '', status: 'all', shop: '', range: '' }));
@@ -44,7 +41,7 @@ function drawArchive(el) {
     found.push({ b, hits });
   }
   el.innerHTML = '';
-  if (!found.length) { el.append(empty(state.bons.length ? 'Kein Bon passt zu dieser Auswahl.' : 'Noch keine Bons.')); return; }
+  if (!found.length) { el.append(empty(state.bons.length ? 'Kein Bon passt zu dieser Auswahl.' : 'Noch keine Bons.')); return ''; }
 
   const filtered = q || A.shop || A.range;
   if (filtered) el.append(html(`<p class="count">${plural(found.length, 'Bon', 'Bons')} · ${euro(found.reduce((s, f) => s + f.b.total, 0))}</p>`));
@@ -61,6 +58,7 @@ function drawArchive(el) {
     $('summary', d).onclick = () => { if (!filtered) openMonths.set(ym, !d.open); };
     el.append(d);
   }
+  return plural(found.length, 'Bon', 'Bons');
 }
 
 /* ---------- Lebensmittel ---------- */
@@ -68,13 +66,12 @@ const P = { q: '', cat: 'food', shop: '', sort: 'last', limit: 60 };
 
 register('products', el => {
   const list = html('<div></div>');
-  const draw = () => { P.limit = 60; drawProducts(list); };
-  const filters = html('<div class="picks"></div>');
-  filters.append(
-    picker('Kategorie', [['food', 'Lebensmittel'], ['', 'Alle Artikel'], ...CATEGORIES.filter(c => c.id !== 'pfand').map(c => [c.id, c.name])], P.cat, v => { P.cat = v; draw(); }, 'food'),
-    picker('Laden', shopOptions(), P.shop, v => { P.shop = v; draw(); }),
-    picker('Sortierung', [['last', 'Zuletzt gekauft'], ['count', 'Am häufigsten'], ['total', 'Am meisten ausgegeben'], ['name', 'Von A bis Z']], P.sort, v => { P.sort = v; draw(); }, 'last'));
-  el.append(searchField('Artikel suchen', P.q, v => { P.q = v; draw(); }), filters, list);
+  const draw = () => { P.limit = 60; return drawProducts(list); };
+  el.append(filterSearch('Artikel suchen', P, [
+    { key: 'cat', label: 'Kategorie', neutral: 'food', options: [['food', 'Lebensmittel'], ['', 'Alle Artikel'], ...CATEGORIES.filter(c => c.id !== 'pfand').map(c => [c.id, c.name])] },
+    { key: 'shop', label: 'Laden', options: shopOptions() },
+    { key: 'sort', label: 'Sortierung', neutral: 'last', options: [['last', 'Zuletzt gekauft'], ['count', 'Am häufigsten'], ['total', 'Höchste Ausgaben'], ['name', 'Von A bis Z']] },
+  ], draw), list);
   drawProducts(list);
   return { title: 'Artikel' };
 });
@@ -93,7 +90,7 @@ function drawProducts(el) {
     .filter(p => (P.cat === 'food' ? CAT[p.cat].food : !P.cat || p.cat === P.cat) && (!q || norm(p.name).includes(q)))
     .sort(SORTS[P.sort]);
   el.innerHTML = '';
-  if (!all.length) { el.append(empty(state.bons.length ? 'Kein Artikel passt zu dieser Auswahl.' : 'Noch keine Artikel. Füge zuerst einen Bon hinzu.')); return; }
+  if (!all.length) { el.append(empty(state.bons.length ? 'Kein Artikel passt zu dieser Auswahl.' : 'Noch keine Artikel. Füge zuerst einen Bon hinzu.')); return ''; }
   el.append(html(`<p class="count">${plural(all.length, 'Artikel', 'Artikel')} · ${euro(all.reduce((s, p) => s + p.total, 0))}</p>`));
   const card = html('<ul class="card rows"></ul>');
   card.append(...all.slice(0, P.limit).map(productRow));
@@ -103,6 +100,7 @@ function drawProducts(el) {
     more.onclick = () => { P.limit += 100; drawProducts(el); };
     el.append(more);
   }
+  return plural(all.length, 'Artikel', 'Artikel');
 }
 
 /* ---------- Ein Artikel ---------- */
