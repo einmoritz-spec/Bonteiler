@@ -154,6 +154,7 @@ main > h2 + .seg { margin-top: 0; }
 .drop .ic { color: var(--accent-ink); margin-bottom: 8px; }
 
 .remind { display: flex; align-items: center; margin-top: 24px; padding: 0 8px 0 16px; border-radius: 24px; }
+.remind + .split { margin-top: 20px; }
 .remind .row { flex: 1; min-width: 0; padding: 11px 0; }
 .remind .later { width: 44px; height: 44px; display: grid; place-items: center; flex: none; color: var(--muted); transform: rotate(45deg); }
 .remind button { transition: opacity .15s; }
@@ -249,6 +250,7 @@ main > h2 + .seg { margin-top: 0; }
 .split { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; margin: 0 0 16px 6px; color: var(--muted); font-size: 14px; }
 .split .quiet { margin: 0; }
 .split .gone { visibility: hidden; }
+.note { margin: 0 6px 14px; color: var(--muted); font-size: 14px; line-height: 1.5; }
 .hint { margin: 18px 8px 4px; color: var(--muted); font-size: 13px; text-align: center; }
 #items { overflow: hidden; }
 #items li { position: relative; overflow: hidden; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
@@ -267,7 +269,7 @@ main > h2 + .seg { margin-top: 0; }
 #items .n div { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; line-height: 1.28; font-weight: 500; cursor: text; }
 #items .n small { font-size: 12px; }
 #items .n div.edit { display: block; -webkit-line-clamp: unset; outline: none; user-select: text; -webkit-user-select: text; border-bottom: 1.5px solid var(--accent); }
-#items .p { width: 60px; text-align: right; white-space: nowrap; font-size: 14.5px; }
+#items .p { min-width: 60px; min-height: 44px; padding: 0; flex: none; text-align: right; white-space: nowrap; font-size: 14.5px; }
 #items .seg { padding: 4px; gap: 2px; flex: none; }
 #items .seg button { flex: none; width: 46px; min-height: 44px; padding: 0; font-size: 13px; }
 #items li.sie .seg button.on { color: var(--gain); }
@@ -296,6 +298,10 @@ main > h2 + .seg { margin-top: 0; }
 #toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 28px); transform: translateX(-50%); z-index: 20; display: flex; gap: 16px; padding: 13px 20px; border-radius: 999px; background: var(--note); color: var(--note-text); font-size: 14px; white-space: nowrap; box-shadow: var(--float); }
 #toast button { color: #FF9A6B; font-weight: 600; }
 body:has(#bar, #tabs) #toast { bottom: calc(env(safe-area-inset-bottom) + 112px); }
+#busy { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 28px); transform: translateX(-50%); z-index: 21; display: flex; align-items: center; gap: 12px; padding: 13px 20px; border-radius: 999px; background: var(--note); color: var(--note-text); font-size: 14px; white-space: nowrap; box-shadow: var(--float); }
+body:has(#bar, #tabs) #busy { bottom: calc(env(safe-area-inset-bottom) + 112px); }
+#busy i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: turn .9s linear infinite; }
+@keyframes turn { to { transform: rotate(1turn); } }
 #dropOverlay { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; background: var(--veil); color: #fff; font-size: 20px; font-weight: 600; }
 #sheet { width: min(100% - 28px, 480px); max-width: none; margin: auto auto calc(env(safe-area-inset-bottom) + 14px); padding: 22px 18px 18px; border: 0; border-radius: 32px; background: var(--bg); color: var(--text); box-shadow: var(--float); }
 #sheet::backdrop { background: var(--veil); }

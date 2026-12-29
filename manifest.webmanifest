@@ -1,7 +1,7 @@
 {
   "name": "Bonteiler",
   "short_name": "Bonteiler",
-  "description": "Kassenbons (REWE, dm, Rossmann, IKEA) einlesen und gemeinsam aufteilen",
+  "description": "Kassenbons aus jedem Laden einlesen und gemeinsam aufteilen",
   "lang": "de",
   "start_url": "./",
   "scope": "./",
@@ -17,7 +17,7 @@
     "action": "./share",
     "method": "POST",
     "enctype": "multipart/form-data",
-    "params": { "files": [{ "name": "bon", "accept": ["application/pdf", ".pdf"] }] }
+    "params": { "files": [{ "name": "bon", "accept": ["application/pdf", ".pdf", "image/*"] }] }
   },
   "file_handlers": [
     { "action": "./", "accept": { "application/pdf": [".pdf"] } }

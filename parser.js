@@ -127,7 +127,7 @@ export function parseReceipt(lines) {
 }
 
 // Coupons auf die passenden Artikel verteilen (anteilig nach Preis)
-function applyCoupons(items) {
+export function applyCoupons(items) {
   for (const c of items.filter(i => i.coupon)) {
     const rest = c.raw.replace(/coupon|rabatt|aktion|partner|\d+\s*%/gi, ' ').trim();
     const cands = [nameKey(rest), ...rest.split(/\s+/).filter(w => w.length >= 4).map(nameKey)].filter(k => k.length >= 3);

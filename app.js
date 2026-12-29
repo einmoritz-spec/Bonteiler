@@ -1,36 +1,49 @@
-import * as pdfjs from './vendor/pdf.min.mjs';
-import { pdfToLines, parseReceipt } from './parser.js';
+import { nameKey } from './parser.js';
 import { VERSION } from './version.js';
 import { $, esc, euro, fmtDate, plural, state, save, sortBons, herShare, setSettled, icon, go, back, start, render, register, route, html, segmented, toast, bonRow, openSheet, closeSheet } from './core.js';
-import { productId } from './data.js';
+import { productId, shopOf, isoDay } from './data.js';
+import { sameBon, adoptKnown } from './receipt.js';
+import { readFile, isPdf, isImage, release } from './reader.js';
 import { showArchive } from './pages.js';
 import { tickBought } from './list.js';
 import { backup, backupHint, backupStatus, markLoaded } from './backup.js';
-
-pdfjs.GlobalWorkerOptions.workerSrc = './vendor/pdf.worker.min.mjs';
 
 const CHOICES = [['halb', '½'], ['sie', 'Ganz']];
 const HOME_ROWS = 5;
 
 /* ---------- Bons einlesen ---------- */
-async function addFiles(files) {
+const shopNames = () => [...new Set(state.bons.map(shopOf))].filter(x => x !== 'Bon').sort();
+
+let queue = Promise.resolve();
+const addFiles = files => (queue = queue.then(() => takeFiles(files)).catch(console.error));
+
+async function takeFiles(files) {
+  const usable = files.filter(f => isPdf(f) || isImage(f));
+  if (!usable.length) { if (files.length) toast('Bitte ein Foto oder PDF wählen'); return; }
+  const from = route;
   let added = 0, last = null;
-  const fresh = [];
-  for (const f of files) {
-    if (!/pdf$/i.test(f.type) && !/\.pdf$/i.test(f.name)) continue;
-    try {
-      const lines = await pdfToLines(pdfjs, new Uint8Array(await f.arrayBuffer()));
-      const r = parseReceipt(lines);
-      const existing = state.bons.find(b => b.id === r.id || (b.date === r.date && b.time === r.time && (b.shop || 'REWE') === r.shop));
-      if (existing) {
-        // neu einlesen (z. B. nach Parser-Update), Auswahl behalten
+  const fresh = [], failed = [];
+  for (const [n, f] of usable.entries()) {
+    busy(usable.length > 1 ? `Bon ${n + 1} von ${usable.length} wird gelesen` : 'Bon wird gelesen');
+    let r;
+    try { r = await readFile(f, { today: isoDay(new Date()) }); }
+    catch (e) { console.error(e); failed.push({ file: f, error: e }); continue; }
+    const known = Object.fromEntries(state.bons.flatMap(b => b.items.map(i => [i.key, i.name])));
+    if (r.photo) adoptKnown(r.items, new Map(Object.entries(known)));
+    r.items.forEach(i => { i.name = state.names[i.key] || known[i.key] || i.name; });
+    const photo = r.photo; delete r.photo;
+    const existing = state.bons.find(b => sameBon(b, r));
+    if (existing) {
+      // neu einlesen (z. B. nach Parser-Update), Auswahl behalten; ein Foto ersetzt nur, was noch nicht aufging,
+      // und von Hand Korrigiertes bleibt
+      if (!existing.edited && (!photo || Math.abs(r.mismatch) < Math.abs(existing.mismatch || 0))) {
         const prev = Object.fromEntries(existing.items.map(i => [i.key, i.choice]));
-        r.items.forEach(i => { if (state.names[i.key]) i.name = state.names[i.key]; i.choice = prev[i.key] || (i.coupon ? 'ich' : state.memory[i.key]) || 'ich'; });
+        r.items.forEach(i => { i.choice = prev[i.key] || (i.coupon ? 'ich' : state.memory[i.key]) || 'ich'; });
         Object.assign(existing, { items: r.items, total: r.total, mismatch: r.mismatch, shop: r.shop });
-        last = existing; continue;
       }
+      last = existing;
+    } else {
       r.items.forEach(i => {
-        if (state.names[i.key]) i.name = state.names[i.key];
         const m = i.coupon ? null : state.memory[i.key];
         i.choice = m || 'ich';
         i.learned = !!m;
@@ -38,17 +51,36 @@ async function addFiles(files) {
       r.settled = false;
       state.bons.push(r); fresh.push(r);
       added++; last = r;
-    } catch (e) {
-      console.error(e);
-      toast(`${f.name}: kein lesbarer Bon`);
     }
+    sortBons(); save();
   }
-  sortBons();
-  save();
-  if (added === 1 || (added === 0 && last)) go('bon', { bon: last.id });
-  else { render(); if (added) toast(`${added} Bons hinzugefügt`); }
-  if (!added && last) toast('Bon aktualisiert');
+  busy(null); release();
+  // Wer inzwischen woanders in der App ist, wird nicht weggerissen
+  const stayed = route === from && !$('#sheet');
+  if (last && added <= 1 && stayed) go('bon', { bon: last.id });
+  else if (last) {
+    if (!$('#sheet')) render();
+    toast(added > 1 ? `${added} Bons hinzugefügt` : added ? 'Bon hinzugefügt' : 'Bon aktualisiert', added > 1 ? null : { label: 'Ansehen', fn: () => { closeSheet(); go('bon', { bon: last.id }); } });
+  }
+  if (!added && last && stayed) toast('Bon aktualisiert');
   tickBought(fresh);
+  if (failed.length) { closeSheet(); readFailed(failed); }
+}
+
+// Hinweis, solange gelesen wird; bei Fotos dauert das ein paar Sekunden
+function busy(text) {
+  const el = $('#busy');
+  el.classList.toggle('hidden', !text);
+  $('span', el).textContent = text || '';
+}
+
+// Die Dateien bleiben hier, damit ein Foto nach einem Fehler nicht verloren ist
+function readFailed(failed) {
+  const files = failed.map(x => x.file), { error } = failed[0];
+  const d = openSheet('Nicht gelesen', `<h2>${files.length > 1 ? `${files.length} Bons nicht gelesen` : 'Bon nicht gelesen'}</h2>
+    <p class="note">${esc(error.message)}</p><button class="cta">Anderes Bild wählen</button><button class="quiet">Nochmal versuchen</button>`);
+  $('.cta', d).onclick = () => { d.close(); pickFile(); };
+  $('.quiet', d).onclick = () => { d.close(); addFiles(files); };
 }
 
 /* ---------- Startseite ---------- */
@@ -59,7 +91,7 @@ register('home', el => {
   const actions = [{ icon: 'gear', label: 'Einstellungen', fn: () => go('settings') }];
 
   if (!state.bons.length) {
-    el.append(html(`<button class="drop">${icon('plus', 26)}<b>Ersten Bon hinzufügen</b><small>PDF von REWE, dm, Rossmann oder IKEA</small></button>`));
+    el.append(html(`<button class="drop">${icon('plus', 26)}<b>Ersten Bon hinzufügen</b><small>Foto oder PDF, aus jedem Laden</small></button>`));
     $('.drop', el).onclick = pickFile;
     return { title: 'Bonteiler', actions };
   }
@@ -94,6 +126,7 @@ register('home', el => {
 register('bon', (el, r) => {
   const bon = state.bons.find(b => b.id === r.bon);
   if (!bon) { el.append(html('<p class="empty">Diesen Bon gibt es nicht mehr.</p>')); return { title: 'Bon' }; }
+  if (bon.check || bon.mismatch) el.append(checkHint(bon));
   const split = html('<div class="split"><span>Wer zahlt was?</span><button class="quiet" id="rest"></button></div>');
   $('#rest', split).onclick = () => shareRest(bon);
   el.append(split);
@@ -108,7 +141,7 @@ register('bon', (el, r) => {
     if (item.rabatt) sub.push('rabattiert');
     if (item.coupon) sub.push('Coupon');
     li.innerHTML = `<div class="bg"><span>½</span><span>Ganz</span></div><div class="row"><div class="n"><div>${esc(item.name)}</div>${sub.length ? `<small>${sub.map(x => esc(x).replace(/ /g, '\u00a0')).join('\u00a0· ')}</small>` : ''}</div>
-      <div class="p">${euro(item.price)}</div><div class="seg"></div></div>`;
+      <button class="p" aria-label="${esc(item.name)} ändern">${euro(item.price)}</button><div class="seg"></div></div>`;
     const seg = li.querySelector('.seg');
     CHOICES.forEach(([val, label]) => {
       const b = document.createElement('button');
@@ -120,6 +153,7 @@ register('bon', (el, r) => {
     paint(item, li);
     swipe(bon, li, item);
     rename(li.querySelector('.n div'), item);
+    $('.p', li).onclick = () => editItem(bon, item);
     ul.append(li);
   });
   el.append(ul);
@@ -144,10 +178,13 @@ function rename(el, item) {
     el.classList.remove('edit');
     const v = el.textContent.trim();
     if (!v || v === item.name) { el.textContent = item.name; return; }
-    state.names[item.key] = v;
-    state.bons.forEach(b => b.items.forEach(i => { if (i.key === item.key) i.name = v; }));
+    renameItem(item, v);
     save();
   };
+}
+function renameItem(item, name) {
+  state.names[item.key] = name;
+  state.bons.forEach(b => b.items.forEach(i => { if (i.key === item.key) i.name = name; }));
 }
 
 // Wischen: nach rechts = ½, nach links = Ganz (nochmal = zurück)
@@ -193,10 +230,78 @@ function swipe(bon, li, item) {
   li.addEventListener('pointercancel', end);
 }
 
+// Was auf dem Bon nicht lesbar war oder nicht aufgeht, steht oben zum Nachtragen
+function checkHint(bon) {
+  const gone = (bon.check || []).map(c => ({ shop: 'Laden', date: 'Datum', total: 'Summe' }[c]));
+  const off = bon.mismatch;
+  const [title, sub, fn] = gone.length
+    ? [`${gone.join(' und ')} nicht lesbar`, 'Tippen zum Nachtragen', () => editBon(bon)]
+    : [off > 0 ? `${euro(off)} fehlen` : `${euro(-off)} zu viel`, off > 0 ? 'Tippen, um einen Artikel nachzutragen' : 'Tippe auf einen Preis, um ihn zu ändern', off > 0 ? () => editItem(bon) : null];
+  const el = html(`<div class="card remind"><${fn ? 'button' : 'div'} class="row"><span class="well">${icon('search', 20)}</span><span class="grow"><b>${esc(title)}</b><small>${sub}</small></span></${fn ? 'button' : 'div'}></div>`);
+  if (fn) $('.row', el).onclick = fn;
+  return el;
+}
+
+// Bons rechnen in Cent; „12,5“ und „12.50“ sind beide erlaubt
+const readCents = v => /^\s*[-−]?\d+([.,]\d{1,2})?\s*€?\s*$/.test(v) ? Math.round(parseFloat(v.replace('−', '-').replace(',', '.')) * 100) : NaN;
+const showCents = c => (c / 100).toFixed(2).replace('.', ',');
+function recount(bon) {
+  bon.mismatch = bon.total - bon.items.reduce((s, i) => s + i.price, 0);
+  bon.edited = true;
+  save(); closeSheet(); render();
+}
+
+// Artikel ändern, ohne item: neuen nachtragen
+function editItem(bon, item) {
+  const d = openSheet(item ? 'Artikel ändern' : 'Artikel nachtragen', `<h2>${item ? 'Artikel ändern' : 'Artikel nachtragen'}</h2><form><div class="fields">
+    <label class="field"><span>Artikel</span><input name="label" required autocomplete="off" value="${esc(item?.name || '')}"></label>
+    <label class="field"><span>Preis in €</span><input name="price" required inputmode="${item?.price < 0 ? 'text' : 'decimal'}" autocomplete="off" value="${item ? showCents(item.price) : bon.mismatch > 0 ? showCents(bon.mismatch) : ''}"></label></div>
+    <button class="cta">Speichern</button></form>${item ? '<button class="quiet">Artikel löschen</button>' : ''}`);
+  $('form', d).onsubmit = e => {
+    e.preventDefault();
+    const { label, price } = e.target.elements, value = readCents(price.value), name = label.value.trim();
+    if (!name || isNaN(value)) { (name ? price : label).focus(); return; }
+    if (item) {
+      if (value !== item.price) { item.price = value; if (item.qty > 1) item.unit = Math.round((value - (item.pfand || 0)) / item.qty); }
+      if (name !== item.name) renameItem(item, name);
+    } else {
+      const key = nameKey(name) || name;
+      bon.items.push({ raw: name, key, name, price: value, qty: 1, choice: state.memory[key] || 'ich' });
+    }
+    recount(bon);
+  };
+  if (item) $('.quiet', d).onclick = () => {
+    const at = bon.items.indexOf(item), was = { mismatch: bon.mismatch, edited: bon.edited };
+    bon.items.splice(at, 1); recount(bon);
+    toast('Artikel gelöscht', { label: 'Rückgängig', fn: () => { bon.items.splice(at, 0, item); Object.assign(bon, was); save(); render(); } });
+  };
+}
+
+function editBon(bon) {
+  const d = openSheet('Bon bearbeiten', `<h2>Bon bearbeiten</h2><form><div class="fields">
+    <label class="field"><span>Laden</span><input name="shop" list="shops" autocomplete="off" value="${esc(shopOf(bon) === 'Bon' ? '' : shopOf(bon))}"></label>
+    <label class="field"><span>Datum</span><input name="date" type="date" required value="${esc(bon.date)}"></label>
+    <label class="field"><span>Summe</span><input name="total" inputmode="decimal" autocomplete="off" value="${showCents(bon.total)}"></label></div>
+    <datalist id="shops">${shopNames().map(s => `<option value="${esc(s)}">`).join('')}</datalist><button class="cta">Speichern</button></form>`);
+  $('form', d).onsubmit = e => {
+    e.preventDefault();
+    const f = e.target.elements, total = readCents(f.total.value);
+    if (!f.date.value) return;
+    if (isNaN(total)) { f.total.focus(); return; }
+    Object.assign(bon, { shop: f.shop.value.trim() || 'Bon', date: f.date.value, total });
+    delete bon.check;
+    sortBons(); recount(bon);
+  };
+}
+
 function bonMenu(bon, title) {
   const d = openSheet(title, `<h2>${esc(title)}</h2>
-    <ul class="card rows"><li><button class="row" id="remove"><span class="well">${icon('trash', 20)}</span><span class="grow"><b>Bon löschen</b></span></button></li></ul>
-    <p class="hint">Zum Umbenennen einfach auf den Namen eines Artikels tippen.</p>`);
+    <ul class="card rows"><li><button class="row" id="edit"><span class="well">${icon('list', 20)}</span><span class="grow"><b>Laden, Datum und Summe ändern</b></span></button></li>
+    <li><button class="row" id="add"><span class="well">${icon('plus', 20)}</span><span class="grow"><b>Artikel nachtragen</b></span></button></li>
+    <li><button class="row" id="remove"><span class="well">${icon('trash', 20)}</span><span class="grow"><b>Bon löschen</b></span></button></li></ul>
+    <p class="hint">Tippe auf einen Namen zum Umbenennen und auf einen Preis zum Ändern.</p>`);
+  $('#edit', d).onclick = () => { closeSheet(); editBon(bon); };
+  $('#add', d).onclick = () => { closeSheet(); editItem(bon); };
   $('#remove', d).onclick = () => { closeSheet(); removeBon(bon); };
 }
 
@@ -270,7 +375,7 @@ register('settings', el => {
     <li><button class="row" id="import"><span class="well">${icon('load', 20)}</span><span class="grow"><b>Laden</b><small>Aus einer Sicherung ergänzen</small></span></button></li></ul>`);
   $('#export', card).onclick = backup;
   $('#import', card).onclick = () => $('#jsonFile').click();
-  el.append(card, html(`<p class="empty">Alles bleibt auf diesem Gerät.<br>Version ${VERSION}</p>`));
+  el.append(card, html(`<p class="empty">Alles bleibt auf diesem Gerät, auch deine Fotos.<br>Version ${VERSION}</p>`));
   return { title: 'Einstellungen' };
 });
 
@@ -314,7 +419,7 @@ addEventListener('drop', e => {
   addFiles([...e.dataTransfer.files]);
 });
 
-// Geteilte PDFs (Android: „Teilen“ aus der REWE-App)
+// Geteilte Bons (Android: „Teilen“ aus der REWE-App oder der Galerie)
 async function takeShared() {
   if (!new URLSearchParams(location.search).has('shared') || !('caches' in window)) return;
   history.replaceState(history.state, '', location.pathname);
@@ -323,7 +428,7 @@ async function takeShared() {
   for (const req of await cache.keys()) {
     const res = await cache.match(req);
     const blob = await res.blob();
-    files.push(new File([blob], decodeURIComponent(req.url.split('/').pop()), { type: 'application/pdf' }));
+    files.push(new File([blob], decodeURIComponent(req.url.split('/').pop()), { type: blob.type || 'application/pdf' }));
     await cache.delete(req);
   }
   if (files.length) addFiles(files);
