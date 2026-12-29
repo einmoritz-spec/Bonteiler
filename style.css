@@ -213,6 +213,8 @@ main > h2 + .seg { margin-top: 0; }
 .cols { display: flex; touch-action: pan-y; border-radius: 12px; cursor: pointer; user-select: none; -webkit-user-select: none; }
 .cols .col { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .cols .col span { display: flex; align-items: flex-end; width: calc(100% - 8px); max-width: 24px; height: 120px; border-radius: 999px; overflow: hidden; background: var(--dip); box-shadow: var(--press-sm); }
+.weeks .col span { max-width: 34px; }
+.weeks .col b { height: 16px; font-size: 12px; line-height: 16px; white-space: nowrap; }
 .dense .col span { width: calc(100% - 3px); box-shadow: inset 1px 1px 3px var(--dark); }
 .cols .col i { display: block; width: 100%; background: var(--liquid); border-radius: 4px 4px 0 0; transition: opacity .15s; }
 .picked .col:not(.on) i { opacity: .4; }

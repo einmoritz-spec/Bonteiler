@@ -1,6 +1,6 @@
 // Archiv, Lebensmittel und Auswertung
 import { CATEGORIES, CAT, norm } from './categories.js';
-import { entries, products, productId, SORTS, unitPrice, buckets, previous, groupSum, inRange, shiftPeriod, isoDay, shopOf } from './data.js';
+import { entries, products, productId, SORTS, unitPrice, buckets, previous, groupSum, topRest, inRange, shiftPeriod, isoDay, shopOf } from './data.js';
 import { $, $$, esc, euro, fmtDate, plural, state, save, catOf, icon, go, render, register, replaceRoute, html, toast, segmented, picker, searchField, pickCategory, bonRow } from './core.js';
 
 import { addToList } from './list.js';
@@ -162,7 +162,7 @@ function priceLine(buys, per) {
 
 /* ---------- Auswertung ---------- */
 // Startet als Überblick; ein Tipp auf Kategorie oder Laden öffnet dieselbe Seite nur dafür.
-const S = { mode: 'month', at: '', own: false };
+const S = { mode: 'month', at: '', own: false, allCats: false };
 
 register('stats', (el, r) => {
   const t = today();
@@ -212,7 +212,7 @@ register('stats', (el, r) => {
 
   if (!list.length) el.append(empty('In diesem Zeitraum gibt es keine Einkäufe.'));
   else {
-    if (!r.cat) el.append(...ranking('Kategorien', groupSum(list, e => e.cat, val), sum, id => ({ ic: id, name: CAT[id].name }), id => go('stats', { ...only(r), cat: id })));
+    if (!r.cat) el.append(...ranking('Kategorien', groupSum(list, e => e.cat, val), sum, id => ({ ic: id, name: CAT[id].name }), id => go('stats', { ...only(r), cat: id }), 'Kategorien'));
     else {
       const top = products(list.map(e => ({ ...e, price: val(e) }))).filter(p => p.total > 0).sort(SORTS.total).slice(0, 10);
       if (top.length) {
@@ -230,17 +230,29 @@ register('stats', (el, r) => {
 });
 const only = r => ({ ...(r.cat && { cat: r.cat }), ...(r.shop && { shop: r.shop }) });
 
-function ranking(title, rows, sum, label, onPick) {
+// Mit „many“ stehen nur die fünf größten da, ein Tipp auf die letzte Zeile zeigt alle.
+function ranking(title, rows, sum, label, onPick, many) {
   const max = Math.max(...rows.map(x => x.value), 1), plus = rows.reduce((s, x) => s + Math.max(0, x.value), 0);
   const ul = html('<ul class="card rows"></ul>');
-  for (const x of rows) {
-    if (!Math.round(x.value)) continue;
+  const { top, rest } = topRest(rows, many && !S.allCats ? 5 : rows.length);
+  const line = x => {
     const { ic, name } = label(x.id);
     const li = html(`<li><button class="row">${ic ? `<span class="well">${icon(ic, 21)}</span>` : ''}<span class="grow">
       <span class="line2"><b>${esc(name)}</b><span class="num">${euro(x.value)}</span></span>
       ${x.value > 0 ? `<span class="line2 meter"><span class="tube"><i style="width:${Math.max(3, x.value / max * 100).toFixed(1)}%"></i></span><small>${Math.round(x.value / plus * 100)} %</small></span>` : ''}</span></button></li>`);
     $('button', li).onclick = () => onPick(x.id);
-    ul.append(li);
+    return li;
+  };
+  ul.append(...top.map(line));
+  if (rest.length) {
+    const more = html(`<li><button class="more">Alle ${top.length + rest.length} ${many}</button></li>`);
+    $('button', more).onclick = () => {
+      S.allCats = true; // bleibt offen, wenn man aus einer Kategorie zurückkommt
+      const added = rest.map(line);
+      more.replaceWith(...added);
+      $('button', added[0]).focus({ preventScroll: true });
+    };
+    ul.append(more);
   }
   return ul.children.length ? [html(`<h2>${title}</h2>`), ul] : [];
 }
@@ -248,11 +260,13 @@ function ranking(title, rows, sum, label, onPick) {
 // Säulen zum Antippen, Darüberwischen oder per Pfeiltasten: die Zeile darüber zeigt den Wert
 function columns(bars, summary) {
   const max = Math.max(...bars.map(b => b.value), 1), len = bars[0].key.length;
-  const full = k => len === 10 ? fmtDate(k, { weekday: 'long', day: 'numeric', month: 'long' }) : len === 7 ? monthName(k) : k;
-  const short = (k, n) => len === 10 ? (n === 0 || (n + 1) % 5 === 0 ? n + 1 : '') : len === 7 ? fmtDate(k + '-01', { month: bars.length > 12 ? 'narrow' : 'short' }).slice(0, bars.length > 8 ? 1 : 3) : k;
+  const weekly = len === 10, day = d => +d.slice(8);
+  const full = b => !weekly ? (len === 7 ? monthName(b.key) : b.key)
+    : (b.key === b.end ? '' : `${day(b.key)}. bis `) + fmtDate(b.end, { day: 'numeric', month: 'long' });
+  const short = ({ key: k, end }) => weekly ? (k === end ? day(k) : `${day(k)}–${day(end)}`) : len === 7 ? fmtDate(k + '-01', { month: bars.length > 12 ? 'narrow' : 'short' }).slice(0, bars.length > 8 ? 1 : 3) : k;
   const el = html(`<div class="chart"><p class="read" aria-live="polite">${summary}</p>
-    <div class="cols ${bars.length > 14 ? 'dense' : ''}" tabindex="0" role="group" aria-label="Ausgaben im Verlauf, Pfeiltasten zum Durchgehen">${bars.map((b, n) =>
-    `<div class="col" title="${esc(full(b.key))}: ${euro(b.value)}"><span><i style="height:${b.value > 0 ? Math.max(6, b.value / max * 100).toFixed(1) : 0}%"></i></span><em>${short(b.key, n)}</em></div>`).join('')}</div></div>`);
+    <div class="cols ${weekly ? 'weeks' : bars.length > 14 ? 'dense' : ''}" tabindex="0" role="group" aria-label="Ausgaben im Verlauf, Pfeiltasten zum Durchgehen">${bars.map(b =>
+    `<div class="col" title="${esc(full(b))}: ${euro(b.value)}">${weekly ? `<b>${Math.round(b.value) ? euro(Math.round(b.value / 100) * 100).replace(',00', '') : ''}</b>` : ''}<span><i style="height:${b.value > 0 ? Math.max(6, b.value / max * 100).toFixed(1) : 0}%"></i></span><em>${short(b)}</em></div>`).join('')}</div></div>`);
   const cols = $('.cols', el), read = $('.read', el);
   let sel = -1;
   const pick = n => {
@@ -262,7 +276,7 @@ function columns(bars, summary) {
     cols.classList.toggle('picked', n >= 0);
     if (n < 0) { read.textContent = summary; return; }
     const b = bars[n];
-    read.innerHTML = `${esc(full(b.key))} · <b>${euro(b.value)}</b>`;
+    read.innerHTML = `${esc(full(b))} · <b>${euro(b.value)}</b>`;
     if (len === 7 && b.value) {
       const go2 = html(`<button class="link">Ansehen</button>`);
       go2.onclick = () => { S.mode = 'month'; S.at = b.key; render(); };
