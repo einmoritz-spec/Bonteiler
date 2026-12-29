@@ -30,7 +30,7 @@ register('archive', el => {
     filters, list);
   draw();
   return { title: 'Archiv' };
-});
+}, () => Object.assign(A, { q: '', status: 'all', shop: '', range: '' }));
 
 function drawArchive(el) {
   const q = norm(A.q.trim()), t = today();
@@ -76,7 +76,7 @@ register('products', el => {
     picker('Sortierung', [['last', 'Zuletzt gekauft'], ['count', 'Am häufigsten'], ['total', 'Am meisten ausgegeben'], ['name', 'Von A bis Z']], P.sort, v => { P.sort = v; draw(); }, 'last'));
   el.append(searchField('Artikel suchen', P.q, v => { P.q = v; draw(); }), filters, list);
   drawProducts(list);
-  return { title: 'Lebensmittel' };
+  return { title: 'Artikel' };
 });
 
 function productRow(p) {
@@ -166,7 +166,7 @@ const S = { mode: 'month', at: '', own: false };
 
 register('stats', (el, r) => {
   const t = today();
-  if (!state.bons.length) { el.append(empty('Sobald du Bons hinzufügst, siehst du hier, wofür wie viel ausgegeben wurde.')); return { title: 'Auswertung' }; }
+  if (!state.bons.length) { el.append(empty('Sobald du Bons hinzufügst, siehst du hier, wofür wie viel ausgegeben wurde.')); return { title: 'Ausgaben' }; }
   const dates = state.bons.map(b => b.date).sort(), firstDay = dates[0], lastDay = dates.at(-1);
   const newest = lastDay > t ? lastDay : t;
   if (!S.at) S.at = lastDay.slice(0, 7);
@@ -226,7 +226,7 @@ register('stats', (el, r) => {
       if (byShop.length > 1) el.append(...ranking('Läden', byShop, sum, id => ({ name: id }), id => go('stats', { ...only(r), shop: id })));
     }
   }
-  return { title: [r.shop, r.cat && CAT[r.cat].name].filter(Boolean).join(' · ') || 'Auswertung' };
+  return { title: [r.shop, r.cat && CAT[r.cat].name].filter(Boolean).join(' · ') || 'Ausgaben' };
 });
 const only = r => ({ ...(r.cat && { cat: r.cat }), ...(r.shop && { shop: r.shop }) });
 

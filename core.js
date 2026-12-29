@@ -56,7 +56,6 @@ const ICONS = {
   stats: '<path d="M5 19V11M12 19V5M19 19v-5"/>',
   archive: '<path d="M4 5h16v4H4zM5.5 9v10h13V9M10 13h4"/>',
   basket: '<path d="M4 10h16l-1.7 9H5.7zM8 10l3-5.5M16 10l-3-5.5"/>',
-  half: '<path d="M8 5v6M6.5 6.2L8 5M5 19l14-14M15 13.5c.4-.9 1.2-1.4 2-1.4 1.1 0 2 .8 2 1.8 0 1.6-3.8 3.2-4 5.1h4"/>',
   trash: '<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/>',
   save: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
   load: '<path d="M12 15V4M7 9l5-5 5 5M5 20h14"/>',
@@ -64,6 +63,8 @@ const ICONS = {
   down: '<path d="M7 7l10 10M17 9v8H9"/>',
   list: '<path d="M10 7h9M10 12h9M10 17h9M4.5 7l1 1 1.8-2M4.5 12l1 1 1.8-2M4.5 17l1 1 1.8-2"/>',
   minus: '<path d="M6 12h12"/>',
+  home: '<path d="M4 11.5L12 4l8 7.5M6 10v9.5h12V10"/>',
+  dots: '<path d="M12 6v.1M12 12v.1M12 18v.1" stroke-width="3"/>',
   // Kategorien
   obst: '<path d="M12 8.5c-1.6-1.6-6-1.6-6 3.7C6 16 8.4 20 10.2 20c.8 0 1.1-.5 1.8-.5s1 .5 1.8.5C15.6 20 18 16 18 12.2c0-5.3-4.4-5.3-6-3.7zM12 8.5c0-2 .8-3.5 2.5-4.5"/>',
   brot: '<path d="M6 11a3 3 0 0 1 1-6h10a3 3 0 0 1 1 6v7a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1z"/>',
@@ -85,8 +86,9 @@ export const icon = (name, size = 20) =>
 /* ---------- Navigation ---------- */
 // Jede Seite ist eine Funktion (el, params) → { title, actions?, back? }. Der Verlauf des
 // Browsers trägt Seite und Scrollposition, damit Zurück-Geste und -Taste überall stimmen.
-const views = {};
-export const register = (name, fn) => { views[name] = fn; };
+const views = {}, enters = {};
+// enter läuft, wenn die Seite über die Leiste unten geöffnet wird
+export const register = (name, fn, enter) => { views[name] = fn; enters[name] = enter; };
 export let route = { view: 'home', depth: 0 };
 
 export function go(view, params = {}) {
@@ -99,12 +101,44 @@ export function replaceRoute(params) {
   route = { ...route, ...params };
   history.replaceState(route, '');
 }
+
+// Bereiche der Leiste unten. Sie liegen im Verlauf nebeneinander direkt über der Startseite:
+// Zurück führt aus jedem Bereich zum Start, nicht durch alle besuchten Bereiche.
+const TABS = [['home', 'home', 'Start'], ['list', 'list', 'Liste'], ['products', 'basket', 'Artikel'], ['stats', 'stats', 'Ausgaben'], ['archive', 'archive', 'Archiv']];
+const isTab = r => r.depth <= 1 && TABS.some(([v]) => v === r.view);
+let nextTab = null;
+function openTab(view) {
+  if (view === route.view && isTab(route)) { scrollTo(0, 0); return; }
+  if (view === 'home') { history.go(-route.depth); return; }
+  enters[view]?.();
+  if (route.depth === 0) go(view);
+  else if (route.depth === 1) showTab(view);
+  else { nextTab = view; history.go(1 - route.depth); }
+}
+function showTab(view) {
+  route = { view, depth: 1 };
+  history.replaceState(route, '');
+  render(); scrollTo(0, 0);
+}
+function tabBar() {
+  const todo = state.list.filter(x => !x.done).length;
+  const nav = html('<nav id="tabs" aria-label="Bereiche"><div class="in"></div></nav>');
+  for (const [view, ic, label] of TABS) {
+    const n = view === 'list' && route.view !== 'list' ? todo : 0;
+    const b = html(`<button ${view === route.view ? 'aria-current="page"' : ''}>${icon(ic, 22)}<span>${label}</span>${n ? `<i class="badge">${n}</i>` : ''}</button>`);
+    b.onclick = () => openTab(view);
+    nav.firstElementChild.append(b);
+  }
+  return nav;
+}
+
 export function back() { if (route.depth > 0) history.back(); }
 export function start() {
   history.scrollRestoration = 'manual';
   history.replaceState(route, '');
   addEventListener('popstate', e => {
     closeSheet();
+    if (nextTab) { const v = nextTab; nextTab = null; showTab(v); return; }
     route = e.state?.view ? e.state : { view: 'home', depth: 0 };
     render(); scrollTo(0, route.y || 0);
   });
@@ -115,9 +149,10 @@ export function render() {
   const el = $('#page');
   el.className = `page-${route.view}`;
   el.innerHTML = '';
-  $('#bar')?.remove();
+  $('#bar')?.remove(); $('#tabs')?.remove();
   const { title, actions = [] } = views[route.view](el, route);
-  $('#back').classList.toggle('hidden', route.view === 'home');
+  $('#back').classList.toggle('hidden', isTab(route));
+  if (TABS.some(([v]) => v === route.view)) document.body.append(tabBar());
   $('#title').textContent = title;
   document.title = route.view === 'home' ? 'Bonteiler' : `${title} · Bonteiler`;
   $('#actions').replaceChildren(...actions.map(a => {
