@@ -120,11 +120,25 @@ export function inRange(date, range, today) {
   return date.startsWith(range);
 }
 
-// Säulen der Auswertung: Monat → Tage, Jahr → Monate, Gesamt → Monate (kurz) oder Jahre (lang)
+// Kalenderwochen (Montag bis Sonntag) eines Monats, am Monatsrand gekürzt, damit sie zusammen den Monat ergeben
+function weeks(ym) {
+  const last = daysIn(ym), out = [];
+  for (let from = 1; from <= last;) {
+    const weekday = new Date(+ym.slice(0, 4), +ym.slice(5, 7) - 1, from).getDay() || 7;
+    const to = Math.min(last, from + 7 - weekday);
+    out.push({ key: `${ym}-${pad(from)}`, end: `${ym}-${pad(to)}` });
+    from = to + 1;
+  }
+  return out;
+}
+
+// Säulen der Auswertung: Monat → Wochen, Jahr → Monate, Gesamt → Monate (kurz) oder Jahre (lang)
 export function buckets(list, mode, at, val) {
+  if (mode === 'month') return weeks(at).map(w => ({
+    ...w, value: list.reduce((s, e) => e.date >= w.key && e.date <= w.end ? s + val(e) : s, 0),
+  }));
   let keys;
-  if (mode === 'month') keys = Array.from({ length: daysIn(at) }, (_, i) => `${at}-${pad(i + 1)}`);
-  else if (mode === 'year') keys = Array.from({ length: 12 }, (_, i) => `${at}-${pad(i + 1)}`);
+  if (mode === 'year') keys = Array.from({ length: 12 }, (_, i) => `${at}-${pad(i + 1)}`);
   else {
     const dates = list.map(e => e.date).sort();
     if (!dates.length) return [];
@@ -151,4 +165,10 @@ export function groupSum(list, key, val) {
   const m = new Map();
   for (const e of list) { const k = key(e); m.set(k, (m.get(k) || 0) + val(e)); }
   return [...m].map(([id, value]) => ({ id, value })).sort((a, b) => b.value - a.value);
+}
+
+// Rangliste kürzen: die größten n, der Rest getrennt. Zeilen, die auf 0 Cent runden, fallen weg.
+export function topRest(rows, n) {
+  const shown = rows.filter(r => Math.round(r.value));
+  return { top: shown.slice(0, n), rest: shown.slice(n) };
 }
