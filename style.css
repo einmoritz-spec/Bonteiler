@@ -7,7 +7,7 @@
 :root {
   color-scheme: light;
   --bg: #DEE2DE; --text: #18201C; --muted: #58625D;
-  --accent: #EE5A1F; --accent-ink: #B43805; --gain: #226B41;
+  --accent: #EE5A1F; --accent-ink: #B43805; --gain: #226B41; --ring: #6F7A74;
   --face: linear-gradient(160deg, #E4E8E4 0%, #DBDFDB 100%);
   --dip: linear-gradient(160deg, #CED4CE 0%, #DADFDA 100%);
   --lit: rgba(255,255,255,.86); --dark: rgba(116,133,123,.40); --dark-2: rgba(116,133,123,.16);
@@ -32,7 +32,7 @@
 :root[data-theme=dark] {
   color-scheme: dark;
   --bg: #232529; --text: #F0F1F3; --muted: #9BA1A9;
-  --accent: #F2622A; --accent-ink: #FF8652; --gain: #7FCB9C;
+  --accent: #F2622A; --accent-ink: #FF8652; --gain: #7FCB9C; --ring: #868C95;
   --face: linear-gradient(160deg, #292B30 0%, #212327 100%);
   --dip: linear-gradient(160deg, #17181B 0%, #1F2125 100%);
   --lit: rgba(86,91,103,.20); --dark: rgba(0,0,0,.46); --dark-2: rgba(0,0,0,.30);
@@ -144,7 +144,7 @@ main > h2 + .seg { margin-top: 0; }
 .bon.settled .share { color: var(--muted); }
 .bon .hits { color: var(--accent-ink); }
 .check { width: 44px; height: 44px; margin: 0 -8px 0 -8px; display: grid; place-items: center; flex: none; }
-.check span { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--dip); box-shadow: var(--press-sm); color: transparent; }
+.check span { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--dip); box-shadow: inset 0 0 0 2px var(--ring), var(--press-sm); color: transparent; }
 .check .ic { stroke-width: 2.4; }
 .settled .check span { background: var(--tint-gain); box-shadow: none; color: var(--gain); }
 
@@ -181,8 +181,9 @@ main > h2 + .seg { margin-top: 0; }
 .chips button { display: flex; flex: none; align-items: center; gap: 6px; min-height: 42px; padding: 0 16px 0 11px; border-radius: 999px; background: var(--face); box-shadow: var(--raise-sm); font-size: 13.5px; font-weight: 600; }
 .chips button:active { background: var(--dip); box-shadow: var(--press-sm); }
 .chips .ic { color: var(--accent-ink); }
-.sum { text-align: center; margin: 20px 0 24px; }
-.sum .big { font-size: 38px; }
+.sum { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 14px 6px; }
+.sum small { font-size: 13.5px; }
+.sum b { font-size: 17px; letter-spacing: -.02em; white-space: nowrap; }
 .entry .num { color: var(--muted); }
 .entry.done b { text-decoration: line-through; color: var(--muted); font-weight: 500; }
 .entry.done .check span { background: var(--tint-gain); box-shadow: none; color: var(--gain); }
