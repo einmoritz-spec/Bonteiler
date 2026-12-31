@@ -483,7 +483,18 @@ async function takeShared() {
   if (files.length) addFiles(files);
 }
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+// Neue Fassung: beim Zurückkehren nachsehen und neu laden, sobald niemand mitten in etwas steckt
+if ('serviceWorker' in navigator) {
+  const sw = navigator.serviceWorker, had = !!sw.controller;
+  let fresh = false;
+  const swap = () => { if (fresh && $('#busy').classList.contains('hidden') && !document.querySelector('dialog[open]') && !document.activeElement?.matches('input, textarea')) location.reload(); };
+  sw.register('sw.js').then(reg => document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    setTimeout(swap, 1000); // erst danach steht fest, ob gerade ein Bon ausgewählt wurde
+    reg.update().catch(() => {});
+  }));
+  sw.addEventListener('controllerchange', () => { fresh = had; swap(); });
+}
 if ('launchQueue' in window) launchQueue.setConsumer(async p => {
   if (!p.files?.length) return;
   if (!route.depth) openTab('bons');

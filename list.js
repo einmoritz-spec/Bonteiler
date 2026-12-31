@@ -89,7 +89,9 @@ export function openAdd(to = 'list', text = '') {
   d.classList.add('tall');
   const input = $('input', d), hints = $('.hints', d), touched = [];
   input.value = text;
-  d.prepend(segmented([['list', 'Auf die Liste'], ['stock', 'In den Vorrat']], to, v => { to = v; $('.added', d).textContent = ''; draw(); redraw(); input.focus(); }, 'Wohin'));
+  const ask = () => { input.placeholder = to === 'stock' ? 'Was ist da?' : 'Was brauchst du?'; };
+  ask();
+  d.prepend(segmented([['list', 'Auf die Liste'], ['stock', 'In den Vorrat']], to, v => { to = v; ask(); $('.added', d).textContent = ''; draw(); redraw(); input.focus(); }, 'Wohin'));
 
   // Ohne getippte Menge gilt die übliche
   const pick = v => { const { qty } = parse(input.value); add(v.name, qty > 1 ? qty : v.qty); };
