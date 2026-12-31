@@ -15,7 +15,8 @@ Einkaufsliste, Vorrat und Kassenbons in einer App. Bons aus jedem Laden einlesen
 - **Noch da?**: Frisches, das sich 10 Tage nicht bewegt hat, fragt der Vorrat oben ab, immer nur einen Artikel (`unsure` in `stock-data.js`).
 - **Große Bildschirme**: Ab 760 Pixeln Breite stehen Liste und Vorrat nebeneinander (`paired` in `core.js`). Wer keine Bons einliest, blendet den Bereich in den Einstellungen aus.
 - **Neue Datei?** Wer sie in `app.js` oder darunter importiert, trägt sie in `sw.js` ein, `tests/start.test.mjs` prüft das.
-- **Bons füllen den Vorrat**: Bons der letzten 14 Tage werden als Ganzes gebucht, nochmal einlesen zählt nicht doppelt. Neue Artikel fragt der Bon einmal je Laden ab. Restaurants, Tankstellen, Kleidung, Baumarkt, Pfand, Rabatte und Wohnen bleiben draußen. Ältere Bons sind nur Kaufverlauf.
+- **Bons füllen den Vorrat**: Bons der letzten 14 Tage werden als Ganzes gebucht, nochmal einlesen zählt nicht doppelt. Neue Artikel fragt der Bon einmal je Laden ab. Tankstellen, Kleidung, Baumarkt, Pfand, Rabatte und Wohnen bleiben draußen. Ältere Bons sind nur Kaufverlauf.
+- **Restaurant**: Ein Bon mit Restaurantnamen oder Tischnummer zählt als Ganzes zur Kategorie „Restaurant“. Er füllt weder Vorrat noch Vorschläge und hakt nichts auf der Liste ab. Umstellen geht im Menü des Bons (`isMeal` in `stock-data.js`).
 - **Bons**: offener Betrag und offene Bons, darunter Ausgaben, Artikel und Archiv. Abgerechnetes wandert ins Archiv.
 - **Stil**: Weich oder Flach, jeweils Hell, Auto oder Dunkel. Alle Farben und Schatten stehen als Variablen oben in `style.css`.
 - **Archiv**: alle Bons nach Monaten, mit Suche (Laden oder Artikel). Filter liegen hinter der Taste neben der Suche.

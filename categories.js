@@ -11,6 +11,7 @@ export const CATEGORIES = [
   { id: 'suess', name: 'Süßes & Snacks', food: true },
   { id: 'getraenke', name: 'Getränke', food: true },
   { id: 'sonstiges', name: 'Sonstiges', food: true },
+  { id: 'restaurant', name: 'Restaurant', food: false }, // gilt für ganze Bons, siehe isMeal in stock-data.js
   { id: 'drogerie', name: 'Drogerie', food: false },
   { id: 'haushalt', name: 'Haushalt', food: false },
   { id: 'wohnen', name: 'Wohnen', food: false },

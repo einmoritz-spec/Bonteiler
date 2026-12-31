@@ -134,9 +134,15 @@ export function unsure(db, today) {
 }
 
 /* ---------- Bons ---------- */
-// Essen gehen, Tanken, Kleidung und Baumarkt füllen keinen Vorrat. Von Hand geht es über das Menü des Bons.
-const ELSEWHERE = /restaurant|ristorante|trattoria|osteria|pizz|caf[eé]|bistro|imbiss|gasthaus|gasthof|brauhaus|biergarten|d[oö]ner|kebab|sushi|burger|mcdonald|kfc|subway|starbucks|nordsee|hotel|kantine|mensa|kino|tankstelle|^(aral|shell|esso|total|jet|agip|hem|avia|h&m|c&a|zara|primark|kik|takko|ernsting.*|decathlon|toom|obi|hornbach|bauhaus|hagebau|hellweg|dehner|ikea|mediamarkt|saturn|thalia|depot|butlers)$/i;
-export const forHome = bon => !ELSEWHERE.test(bon.shop || 'REWE');
+// Essen gehen: ganze Bons zählen als Restaurant. bon.meal steht da, wenn der Bon selbst es verrät
+// (Tischnummer, siehe receipt.js) oder es von Hand gesetzt ist, sonst entscheidet der Name.
+const EATERY = /restaurant|ristorante|trattoria|osteria|tavern[ae]|pizz|caf[eé](?!\p{L})|gelateria|eisdiele|bistro|imbiss|gasth[aoö]|gastst[aä]|wirtshaus|brauhaus|biergarten|steakhouse|d[oö]ner|kebab|kebap|sushi|(?<!\p{L})burger|mcdonald|kfc|subway|starbucks|vapiano|kantine|mensa(?!\p{L})|^nordsee$/iu;
+const BAKERY = /b[aä]e?cker|konditor/i;
+export const eatery = name => EATERY.test(name) && !BAKERY.test(name);
+export const isMeal = bon => bon.meal ?? eatery(bon.shop || 'REWE');
+// Auch Tanken, Kleidung und Baumarkt füllen keinen Vorrat. Von Hand geht es dort über das Menü des Bons.
+const ELSEWHERE = /hotel|kino|tankstelle|^(aral|shell|esso|total|jet|agip|hem|avia|h&m|c&a|zara|primark|kik|takko|ernsting.*|decathlon|toom|obi|hornbach|bauhaus|hagebau|hellweg|dehner|ikea|mediamarkt|saturn|thalia|depot|butlers)$/i;
+export const forHome = bon => !isMeal(bon) && !ELSEWHERE.test(bon.shop || 'REWE');
 const shopName = bon => bon.shop || 'REWE';
 export const nameId = (shop, key) => stableId('name', shop, key);
 // Die Nummer eines Bons entsteht aus Laden und Uhrzeit. So zählt er auch dann einmal, wenn er gelöscht und neu eingelesen wird.
@@ -145,6 +151,7 @@ const weight = i => typeof i.qty === 'string' ? Math.round(parseFloat(i.qty.repl
 
 // Was auf dem Bon in den Vorrat gehört, je Bonname eine Zeile. cat(item, laden) liefert die Kategorie.
 export function linesOf(bon, cat) {
+  if (isMeal(bon)) return [];
   const lines = new Map();
   for (const i of bon.items) {
     const c = cat(i, shopName(bon));

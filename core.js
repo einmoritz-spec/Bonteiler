@@ -91,6 +91,7 @@ const ICONS = {
   fertig: '<path d="M12 4v16M5.1 8l13.8 8M18.9 8L5.1 16M10 5.5l2 1.5 2-1.5M10 18.5l2-1.5 2 1.5"/>',
   suess: '<circle cx="12" cy="12" r="3.8"/><path d="M8.6 10.3L4 8v8l4.6-2.3M15.4 10.3L20 8v8l-4.6-2.3"/>',
   getraenke: '<path d="M7 4h10l-1.3 15a1 1 0 0 1-1 1H9.3a1 1 0 0 1-1-1zM7.6 10.5h8.8"/>',
+  restaurant: '<path d="M8.5 4v16M5.5 4v4a3 3 0 0 0 6 0V4M16.5 20v-6M16.5 14c-1.7 0-2.5-1.8-2.5-4.5S15 4 16.5 4z"/>',
   drogerie: '<path d="M12 4c3 3.8 5.5 6.8 5.5 10a5.5 5.5 0 0 1-11 0c0-3.2 2.5-6.2 5.5-10z"/>',
   haushalt: '<path d="M4 11.5L12 4l8 7.5M6 10v9.5h12V10M10 19.5V14h4v5.5"/>',
   wohnen: '<path d="M8.5 4h7L19 12H5zM12 12v8M8.5 20h7"/>',
@@ -356,7 +357,7 @@ export function openSheet(label, inner) {
   return d;
 }
 export function pickCategory(current, onPick) {
-  const d = openSheet('Kategorie wählen', `<h2>Kategorie</h2><div class="cat-grid">${CATEGORIES.map(c =>
+  const d = openSheet('Kategorie wählen', `<h2>Kategorie</h2><div class="cat-grid">${CATEGORIES.filter(c => c.id !== 'restaurant').map(c =>
     `<button data-c="${c.id}" class="${c.id === current ? 'on' : ''}" aria-pressed="${c.id === current}">${icon(c.id, 22)}<span>${esc(c.name)}</span></button>`).join('')}</div>`);
   d.addEventListener('click', e => {
     const b = e.target.closest('[data-c]');

@@ -1,9 +1,9 @@
 // Archiv, Lebensmittel und Auswertung
 import { CATEGORIES, CAT, SUBS, REST, norm } from './categories.js';
-import { entries, products, productId, SORTS, tree, unitPrice, buckets, previous, groupSum, topRest, inRange, shiftPeriod, isoDay, isoMinute, shopOf } from './data.js';
+import { entries, products, productId, productKey, SORTS, tree, unitPrice, buckets, previous, groupSum, topRest, inRange, shiftPeriod, isoDay, isoMinute, shopOf } from './data.js';
 import { $, $$, esc, euro, fmtDate, plural, state, save, catOf, icon, go, render, register, replaceRoute, html, toast, segmented, filterSearch, pickCategory, pickSub, subOf, bonRow } from './core.js';
 
-import { addToList, changeList, foodNames } from './list.js';
+import { addToList, changeList, foodNames, homeProducts } from './list.js';
 import { vocabulary, predict } from './food.js';
 import { setupKeys } from './keyboard.js';
 
@@ -15,7 +15,7 @@ const empty = text => html(`<p class="empty">${text}</p>`);
 
 // Eigene Tastatur an der Suche: schlägt nur vor, was es hier auch gibt
 function withKeys(find, places = []) {
-  const input = $('input', find), all = products(entries(state.bons, catOf)), vocab = vocabulary(all, {}, isoMinute(new Date())).filter(v => v.p);
+  const input = $('input', find), all = homeProducts(), vocab = vocabulary(all, {}, isoMinute(new Date())).filter(v => v.p);
   setupKeys(input, {
     enterIcon: 'search', enterLabel: 'Suchen', enter: () => input.blur(),
     suggest: text => {
@@ -147,6 +147,7 @@ function drawProducts(el) {
 register('product', (el, r) => {
   const p = products(entries(state.bons, catOf)).find(x => x.id === r.id);
   if (!p) { el.append(empty('Diesen Artikel gibt es nicht mehr.')); return { title: 'Artikel' }; }
+  const eaten = p.cat === 'restaurant'; // steht für den ganzen Bon fest und ist nichts für die Liste
   const kg = typeof p.buys[0].item.qty === 'string';
   // Preisvergleich nur zwischen gleichen Einheiten (Stück oder kg)
   const same = p.buys.filter(e => (typeof e.item.qty === 'string') === kg);
@@ -154,7 +155,7 @@ register('product', (el, r) => {
   const per = kg ? 'kg' : 'Stück';
   el.append(html(`<section class="block">
     <label class="field"><span>Name</span><input type="text" value="${esc(p.name)}" enterkeyhint="done" autocomplete="off"></label>
-    <button class="row flat" id="cat"><span class="well">${icon(p.cat, 21)}</span><span class="grow"><small>Kategorie</small><b>${esc(CAT[p.cat].name)}</b></span><i class="chev right"></i></button>
+    <${eaten ? 'div' : 'button'} class="row flat" id="cat"><span class="well">${icon(p.cat, 21)}</span><span class="grow"><small>Kategorie</small><b>${esc(CAT[p.cat].name)}</b></span>${eaten ? '' : '<i class="chev right"></i>'}</${eaten ? 'div' : 'button'}>
     ${SUBS[p.cat] ? `<button class="row flat" id="sub-cat"><span class="grow"><small>Unterkategorie</small><b>${esc(subOf(p))}</b></span><i class="chev right"></i></button>` : ''}</section>`));
   const input = $('input', el);
   setupKeys(input, foodNames(input));
@@ -165,9 +166,9 @@ register('product', (el, r) => {
     p.keys.forEach(k => { state.names[k] = v; });
     state.bons.forEach(b => b.items.forEach(i => { if (p.keys.has(i.key)) i.name = v; }));
     changeList(...state.list.filter(x => productId(x.name) === p.id).map(x => ({ id: x.id, set: { name: v.slice(0, 80) } })));
-    save(); replaceRoute({ id: productId(v) }); render();
+    save(); replaceRoute({ id: productKey(v, p.cat) }); render();
   };
-  $('#cat', el).onclick = () => pickCategory(p.cat, c => { p.keys.forEach(k => { state.cats[k] = c; }); save(); render(); });
+  if (!eaten) $('#cat', el).onclick = () => pickCategory(p.cat, c => { p.keys.forEach(k => { state.cats[k] = c; }); save(); render(); });
   if (SUBS[p.cat]) $('#sub-cat', el).onclick = () => pickSub(p.cat, subOf(p), s => { p.keys.forEach(k => { state.subs[k] = s; }); save(); render(); });
 
   el.append(html(`<section class="block"><div class="facts">
@@ -185,7 +186,7 @@ register('product', (el, r) => {
     card.append(li);
   });
   el.append(card);
-  return { title: p.name, actions: [{ icon: 'list', label: 'Auf die Einkaufsliste', fn: () => { addToList(p.name); toast('Steht auf der Einkaufsliste'); } }] };
+  return { title: p.name, actions: eaten ? [] : [{ icon: 'list', label: 'Auf die Einkaufsliste', fn: () => { addToList(p.name); toast('Steht auf der Einkaufsliste'); } }] };
 });
 
 // Preisverlauf: erst ab zwei verschiedenen Preisen sinnvoll. Alle Werte stehen darunter in der Liste.
