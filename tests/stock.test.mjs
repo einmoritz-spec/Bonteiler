@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { changeStock, total, takeOne, takeAll, showStock, bars, sizeFrom, asChanges, findGood } from '../stock-data.js';
+import { changeStock, total, takeOne, takeAll, showStock, bars, sizeFrom, asChanges, findGood, movesOf, removeGood } from '../stock-data.js';
 
 let k = 0;
 const id = () => `row-${String(k++).padStart(6, '0')}`;
@@ -95,4 +95,25 @@ test('„Noch da?“ fragt nach Frischem ohne Richtwert und ohne Bewegung seit 1
   assert.equal(unsure(db, '2026-12-30')?.g.id, 'dessert');
   db.moves.push(move('dessert', '2026-12-30', 6, 0, 'count')); // „Ja“
   assert.equal(unsure(db, '2026-12-30')?.g.id, 'minze');
+});
+test('Falscher Eintrag: weg und nicht gelernt, Rückgängig stellt Stand und Reihenfolge wieder her', () => {
+  const run = (db, list) => list.forEach(c => changeStock(db, c));
+  const db = shelf(['Italienische Limone', 0, 'Stück', 20, 'getraenke']), [g] = db.goods;
+  move(db, g, 155, true, 'add'); move(db, g, -1, true, 'out');
+  let r = removeGood(db, g, id, '2026-12-31');
+  run(db, r.changes);
+  assert.equal(total(db, g), 0);
+  assert.ok(!db.moves.some(m => m.kind === 'add' && !m.gone), 'zählt nicht als Einkauf');
+  run(db, r.undo);
+  assert.equal(total(db, g), 154);
+  // Vom Bon Gekauftes bleibt als Einkauf stehen und wird nur ausgebucht
+  const mix = shelf(['Skyr', 0, 'g', 400]), [s] = mix.goods;
+  s.start = 400; move(mix, s, 2, false, 'buy'); move(mix, s, 9, false, 'add'); move(mix, s, -500, true); move(mix, s, 1, false, 'buy');
+  const before = total(mix, s), kinds = () => movesOf(mix, s).map(m => `${m.kind}${m.amount}`).join();
+  const was = kinds();
+  r = removeGood(mix, s, id, '2026-12-31');
+  run(mix, r.changes);
+  assert.equal(total(mix, s), 0); assert.equal(movesOf(mix, s).filter(m => m.kind === 'buy').length, 2);
+  run(mix, r.undo);
+  assert.equal(total(mix, s), before); assert.equal(kinds(), was);
 });

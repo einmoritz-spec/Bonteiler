@@ -87,11 +87,13 @@ function ask(code, { good, facts, failed }) {
       <p class="hint joins"></p>${alikeChips(near)}
       ${good ? '' : `<div class="field own"><span>Kategorie</span><button type="button" class="choose"><b></b><i class="chev right"></i></button></div>
       <div class="field own"><span>Eine Packung hat</span><div class="other"><input name="size" inputmode="decimal" autocomplete="off" placeholder="egal" aria-label="Menge" value="${f.size ? String(f.size).replace('.', ',') : ''}"></div></div>`}
-      <div class="field"><span>Wie viele sind da?</span><div class="stepper"><button type="button" class="round" aria-label="Weniger">${icon('minus')}</button><b class="count" aria-live="polite"></b><button type="button" class="round" aria-label="Mehr">${icon('plus')}</button></div></div>
-      <div class="field fill"><span></span></div></div>
+      <div class="field"><span class="many"></span><div class="stepper"><button type="button" class="round" aria-label="Weniger">${icon('minus')}</button><b class="count" aria-live="polite"></b><button type="button" class="round" aria-label="Mehr">${icon('plus')}</button></div></div>
+      <div class="field fill"><span></span></div><p class="hint sum" role="status"></p></div>
       <button class="cta">In den Vorrat</button></form>`);
   const form = $('form', d), el = form.elements;
   const typed = () => clean(joined(el.what.value.trim(), el.brand.value.trim()));
+  const typedSize = () => parseFloat((el.size?.value || '').replace(',', '.')) || null;
+  const pack = () => !to ? { unit, size: typedSize() } : to.size ? to : { unit: f.unit, size: f.size };
   const paint = () => {
     if (!good) {
       d.classList.toggle('joining', !!to);
@@ -103,13 +105,18 @@ function ask(code, { good, facts, failed }) {
     $('.count', d).textContent = n;
     $('.fill > span', d).textContent = n > 1 ? 'Und die letzte davon?' : 'Voll oder angebrochen?';
     $('.stepper .round', d).disabled = n < 2;
+    // Bei Teebeuteln, Eiern oder Rollen dazusagen, dass Packungen gemeint sind und wie viele Stück das ergibt
+    const g = pack(), pieces = inPieces(g);
+    $('.many', d).textContent = pieces ? `Wie viele Packungen mit ${showSize(g.size, g.unit)} sind da?` : 'Wie viele sind da?';
+    $('.sum', d).textContent = pieces ? `Zusammen ${showSize(piecesIn(n - 1 + +fill, g), g.unit)}` : '';
   };
   const [less, more] = d.querySelectorAll('.stepper .round');
   less.onclick = () => { n--; paint(); }; more.onclick = () => { n = Math.min(99, n + 1); paint(); };
-  $('.fill', d).append(segmented(FILL, fill, v => { fill = v; }, 'Füllstand'));
+  $('.fill', d).append(segmented(FILL, fill, v => { fill = v; paint(); }, 'Füllstand'));
   if (!good) {
-    $('.other', d).append(segmented([['g', 'g'], ['ml', 'ml'], ['Stück', 'Stück']], unit, v => { unit = v; redraw(); }, 'Einheit'));
+    $('.other', d).append(segmented([['g', 'g'], ['ml', 'ml'], ['Stück', 'Stück']], unit, v => { unit = v; redraw(); paint(); }, 'Einheit'));
     sizeKeys(el.size, () => unit);
+    el.size.addEventListener('input', () => paint()); el.size.addEventListener('change', () => paint());
     el.what.oninput = el.brand.oninput = () => { to = el.what.value.trim() ? sameGood(typed()) || null : null; paint(); };
     $('.choose', d).onclick = () => pickCategory(cat, c => { cat = c; picked = true; paint(); });
     wireChips(d, near, g => { to = g || same || null; paint(); });
@@ -125,6 +132,7 @@ function ask(code, { good, facts, failed }) {
   };
 }
 
+const piecesIn = (amount, g) => Math.max(1, Math.round(amount * g.size));
 function enter(code, { to, name, scanned, cat, unit, size, found, amount }) {
   const changes = [], g = to ? { ...to } : { id: newId(), name, unit, size };
   if (!to) changes.push({ t: 'good', id: g.id, put: { name, cat, unit, size } });
@@ -140,7 +148,7 @@ function enter(code, { to, name, scanned, cat, unit, size, found, amount }) {
   if (state.known[codeId(code)] !== g.id) changes.push({ t: 'name', id: codeId(code), put: { good: g.id } });
   // Ohne Tag: seit wann es da ist, weiß niemand, also rechnet die App daraus auch keine Haltbarkeit
   const move = newId(), pieces = inPieces(g);
-  changes.push({ t: 'move', id: move, put: { good: g.id, amount: pieces ? Math.max(1, Math.round(amount * g.size)) : amount, unit: pieces, kind: 'add' } });
+  changes.push({ t: 'move', id: move, put: { good: g.id, amount: pieces ? piecesIn(amount, g) : amount, unit: pieces, kind: 'add' } });
   change(...changes);
   const now = state.goods.find(x => x.id === g.id)?.name || g.name;
   learn(state.words, now, { now: isoMinute(new Date()) });

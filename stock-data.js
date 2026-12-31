@@ -116,6 +116,18 @@ export function takeAll(db, g, kind = 'empty') {
   const now = total(db, g);
   return now ? { id: sameId(g.id, lastId(db, g), 'all'), put: { good: g.id, amount: -now, unit: !!g.size, kind } } : null;
 }
+// Falsch eingetragen: von Hand oder per Scan Eingetragenes verschwindet ganz, sonst hielte es die App für einen Einkauf und
+// lernte daraus. Was dann noch da ist (von Bons), wird ausgebucht. undo stellt alles in der alten Reihenfolge wieder her.
+export function removeGood(db, g, newId, day) {
+  const moves = movesOf(db, g), first = moves.findIndex(m => m.kind === 'add'), left = moves.filter(m => m.kind !== 'add');
+  const rest = total({ moves: left }, g), out = newId(), drop = m => ({ t: 'move', id: m.id, drop: true });
+  const zero = rest || left.at(-1)?.kind === 'use'; // nach „use“ hieße leer sonst: wird knapp
+  return {
+    changes: [...moves.filter(m => m.kind === 'add').map(drop), ...(zero ? [{ t: 'move', id: out, put: { good: g.id, amount: rest && -rest, unit: !!g.size, kind: 'count', day } }] : [])],
+    undo: [...(zero ? [drop({ id: out })] : []), ...(first < 0 ? [] : moves.slice(first)).flatMap(m => [...(m.kind === 'add' ? [] : [drop(m)]),
+      { t: 'move', id: m.id, put: { good: g.id, amount: m.amount, unit: !!m.unit, kind: m.kind, ...(m.day && { day: m.day }) } }])],
+  };
+}
 // Alles als neue Änderungen, für Koppeln und Laden einer Sicherung. day(g) = seit wann es da ist
 export function asChanges(db, newId, day) {
   const ids = new Map([['', '']]), names = Object.entries(db.known || {});

@@ -9,6 +9,7 @@ import { home, send, sharedList, newId, online } from './sync.js';
 import { addToStock, clean, inStock } from './stock.js';
 import { openScan } from './scan.js';
 import { hint } from './remind.js';
+import { pickable, removers } from './select.js';
 import { $, esc, nameHtml, euro, fmtDate, plural, state, save, catOf, icon, go, register, render, html, group, segmented, toast, openSheet, closeSheet } from './core.js';
 
 const find = name => state.list.find(x => productId(x.name) === productId(name));
@@ -28,6 +29,12 @@ export function changeList(...changes) {
 const entry = ({ name, qty, done, added, nr }) => ({ name, qty, done, ...(added && { added }), nr });
 // Zurückholen, was gerade entfernt wurde
 const putBack = list => changeList(...list.map(x => ({ id: x.id, put: entry(x) })));
+
+removers.list = ids => {
+  const gone = state.list.filter(x => ids.includes(x.id));
+  if (gone.length) changeList(...gone.map(x => ({ id: x.id, drop: true })));
+  return { names: gone.map(x => x.name), undo: () => { if (gone.length) putBack(gone); } };
+};
 
 export function addToList(name, qty = 1) {
   const old = find(name);
@@ -260,7 +267,7 @@ register('list', el => {
       <button class="bon-main"><span class="grow"><b>${nameHtml(x.name)}</b></span>${x.qty > 1 ? `<span class="qty">${x.qty}×</span>` : ''}${shared && x.by ? `<i class="by" aria-label="von ${esc(x.by)}">${esc(x.by)}</i>` : ''}</button></li>`);
     $('.check', li).onclick = () => { if (x.done) reopen(x); else changeList({ id: x.id, set: { done: true } }); render(); };
     $('.bon-main', li).onclick = () => edit(x, p);
-    return li;
+    return pickable(li, 'list', x.id);
   }
 
   // Tipp auf einen Eintrag: Menge, Preise je Laden, entfernen
