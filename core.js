@@ -1,9 +1,9 @@
 // Gemeinsame Grundlage aller Seiten: gespeicherter Zustand, Navigation, kleine Helfer.
-import { CAT, CATEGORIES, guessCategory } from './categories.js';
+import { CAT, CATEGORIES, SUBS, REST, guessCategory, guessSub } from './categories.js';
 import { prepare } from './keyboard.js';
 
 const KEY = 'bonteiler-v1';
-const EMPTY = () => ({ bons: [], memory: {}, names: {}, cats: {}, list: [], goods: [], moves: [], known: {}, words: {} });
+const EMPTY = () => ({ bons: [], memory: {}, names: {}, cats: {}, subs: {}, list: [], goods: [], moves: [], known: {}, words: {} });
 
 export const $ = (s, el = document) => el.querySelector(s);
 export const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -43,6 +43,13 @@ export function catOf(item, shop) {
   const k = `${shop}|${item.coupon ? 1 : 0}|${item.raw}|${item.name}`;
   if (!guesses.has(k)) guesses.set(k, guessCategory(item, shop));
   return guesses.get(k);
+}
+const subNames = cat => [...SUBS[cat].map(([name]) => name).sort((a, b) => a.localeCompare(b, 'de')), REST];
+// Unterkategorie eines Artikels aus products()
+export function subOf(p) {
+  if (!SUBS[p.cat]) return '';
+  const own = [...p.keys].map(k => state.subs[k]).find(Boolean);
+  return own && subNames(p.cat).includes(own) ? own : guessSub(p.cat, p.name, p.buys[0].item.raw);
 }
 
 /* ---------- Symbole ---------- */
@@ -313,6 +320,15 @@ export function pickCategory(current, onPick) {
   d.addEventListener('click', e => {
     const b = e.target.closest('[data-c]');
     if (b) { d.close(); onPick(b.dataset.c); }
+  });
+}
+
+export function pickSub(cat, current, onPick) {
+  const d = openSheet('Unterkategorie wählen', `<h2>${esc(CAT[cat].name)}</h2><div class="cat-grid">${subNames(cat).map(s =>
+    `<button data-s="${esc(s)}" class="${s === current ? 'on' : ''}" aria-pressed="${s === current}"><span>${esc(s)}</span></button>`).join('')}</div>`);
+  d.addEventListener('click', e => {
+    const b = e.target.closest('[data-s]');
+    if (b) { d.close(); onPick(b.dataset.s); }
   });
 }
 

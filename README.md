@@ -15,7 +15,7 @@ Einkaufsliste, Vorrat und Kassenbons in einer App. Bons aus jedem Laden einlesen
 - **Bons**: offener Betrag und offene Bons, darunter Ausgaben, Artikel und Archiv. Abgerechnetes wandert ins Archiv.
 - **Stil**: Weich oder Flach, jeweils Hell, Auto oder Dunkel. Alle Farben und Schatten stehen als Variablen oben in `style.css`.
 - **Archiv**: alle Bons nach Monaten, mit Suche (Laden oder Artikel). Filter liegen hinter der Taste neben der Suche.
-- **Artikel**: alle gekauften Artikel mit Häufigkeit, Summe und Preisverlauf. Kategorien werden am Namen erkannt (`categories.js`) und lassen sich pro Artikel ändern.
+- **Artikel**: alle gekauften Artikel mit Häufigkeit, Summe und Preisverlauf, nach Kategorien und Unterkategorien zum Aufklappen (beim Start alles zu). Suche und andere Sortierungen zeigen eine einfache Liste. Kategorien werden am Namen erkannt (`categories.js`) und lassen sich pro Artikel ändern.
 - **Ausgaben**: nach Monat (in Wochen), Jahr oder gesamt, je Kategorie und Laden. Zuerst stehen die fünf größten Kategorien, der Rest auf Tipp.
 - **Sichern**: teilt alle Bons als Datei oder speichert sie auf dem Gerät. Der Bereich Bons erinnert daran, höchstens alle zwei Wochen und nur bei neuen Bons (`backup.js`).
 

@@ -1,7 +1,7 @@
 // Archiv, Lebensmittel und Auswertung
-import { CATEGORIES, CAT, norm } from './categories.js';
-import { entries, products, productId, SORTS, unitPrice, buckets, previous, groupSum, topRest, inRange, shiftPeriod, isoDay, isoMinute, shopOf } from './data.js';
-import { $, $$, esc, euro, fmtDate, plural, state, save, catOf, icon, go, render, register, replaceRoute, html, toast, segmented, filterSearch, pickCategory, bonRow } from './core.js';
+import { CATEGORIES, CAT, SUBS, REST, norm } from './categories.js';
+import { entries, products, productId, SORTS, tree, unitPrice, buckets, previous, groupSum, topRest, inRange, shiftPeriod, isoDay, isoMinute, shopOf } from './data.js';
+import { $, $$, esc, euro, fmtDate, plural, state, save, catOf, icon, go, render, register, replaceRoute, html, toast, segmented, filterSearch, pickCategory, pickSub, subOf, bonRow } from './core.js';
 
 import { addToList, changeList, foodNames } from './list.js';
 import { vocabulary, predict } from './food.js';
@@ -80,7 +80,7 @@ function drawArchive(el) {
 }
 
 /* ---------- Lebensmittel ---------- */
-const P = { q: '', cat: 'food', shop: '', sort: 'last', limit: 60 };
+const P = { q: '', cat: 'food', shop: '', sort: 'cat', limit: 60 };
 
 register('products', el => {
   const list = html('<div></div>');
@@ -88,7 +88,7 @@ register('products', el => {
   el.append(withKeys(filterSearch('Artikel suchen', P, [
     { key: 'cat', label: 'Kategorie', neutral: 'food', options: [['food', 'Lebensmittel'], ['', 'Alle Artikel'], ...CATEGORIES.filter(c => c.id !== 'pfand').map(c => [c.id, c.name])] },
     { key: 'shop', label: 'Laden', options: shopOptions() },
-    { key: 'sort', label: 'Sortierung', neutral: 'last', options: [['last', 'Zuletzt gekauft'], ['count', 'Am häufigsten'], ['total', 'Höchste Ausgaben'], ['name', 'Von A bis Z']] },
+    { key: 'sort', label: 'Sortierung', neutral: 'cat', options: [['cat', 'Nach Kategorien'], ['last', 'Zuletzt gekauft'], ['count', 'Am häufigsten'], ['total', 'Höchste Ausgaben'], ['name', 'Von A bis Z']] },
   ], draw)), list);
   drawProducts(list);
   return { title: 'Artikel' };
@@ -102,21 +102,43 @@ function productRow(p) {
   return li;
 }
 
+// Was aufgeklappt ist, gilt nur, solange die App offen ist: beim Start ist alles zu
+const opened = new Set();
+function fold(key, head, total, rows) {
+  const li = html(`<li><details class="group" ${opened.has(key) ? 'open' : ''}><summary class="row">${head}<span class="num">${euro(total)}</span><i class="chev"></i></summary><ul class="rows"></ul></details></li>`);
+  $('ul', li).append(...rows);
+  $('details', li).ontoggle = e => { if (e.target.open) opened.add(key); else opened.delete(key); };
+  return li;
+}
+// Kategorien, darin Unterkategorien, darin Artikel. Gibt es nur eine Unterkategorie, entfällt die Ebene.
+function productTree(all) {
+  const ul = html('<ul class="rows tree"></ul>');
+  ul.append(...tree(all, CATEGORIES.map(c => c.id), subOf, REST).map(c => {
+    const subs = c.subs.map(s => fold(`${c.id}/${s.name}`, `<span class="grow"><b>${esc(s.name)}</b><small>${s.list.length} Artikel</small></span>`, s.total, s.list.map(productRow)));
+    const inner = subs.length > 1 ? subs : c.list.map(productRow);
+    return fold(c.id, `<span class="well">${icon(c.id, 21)}</span><span class="grow"><b>${esc(CAT[c.id].name)}</b><small>${c.list.length} Artikel</small></span>`, c.total, inner);
+  }));
+  return ul;
+}
+
 function drawProducts(el) {
-  const q = norm(P.q.trim());
+  const q = norm(P.q.trim()), grouped = P.sort === 'cat' && !q;
   const all = products(entries(state.bons, catOf).filter(e => !P.shop || e.shop === P.shop))
     .filter(p => (P.cat === 'food' ? CAT[p.cat].food : !P.cat || p.cat === P.cat) && (!q || norm(p.name).includes(q)))
-    .sort(SORTS[P.sort]);
+    .sort(SORTS[P.sort] || (grouped ? SORTS.name : SORTS.last));
   el.innerHTML = '';
   if (!all.length) { el.append(empty(state.bons.length ? 'Kein Artikel passt zu dieser Auswahl.' : 'Noch keine Artikel. Füge zuerst einen Bon hinzu.')); return ''; }
   el.append(html(`<p class="count">${plural(all.length, 'Artikel', 'Artikel')} · ${euro(all.reduce((s, p) => s + p.total, 0))}</p>`));
-  const card = html('<ul class="rows"></ul>');
-  card.append(...all.slice(0, P.limit).map(productRow));
-  el.append(card);
-  if (all.length > P.limit) {
-    const more = html(`<button class="quiet">Mehr anzeigen</button>`);
-    more.onclick = () => { P.limit += 100; drawProducts(el); };
-    el.append(more);
+  if (grouped) el.append(productTree(all));
+  else {
+    const card = html('<ul class="rows"></ul>');
+    card.append(...all.slice(0, P.limit).map(productRow));
+    el.append(card);
+    if (all.length > P.limit) {
+      const more = html(`<button class="quiet">Mehr anzeigen</button>`);
+      more.onclick = () => { P.limit += 100; drawProducts(el); };
+      el.append(more);
+    }
   }
   return plural(all.length, 'Artikel', 'Artikel');
 }
@@ -132,7 +154,8 @@ register('product', (el, r) => {
   const per = kg ? 'kg' : 'Stück';
   el.append(html(`<section class="block">
     <label class="field"><span>Name</span><input type="text" value="${esc(p.name)}" enterkeyhint="done" autocomplete="off"></label>
-    <button class="row flat" id="cat"><span class="well">${icon(p.cat, 21)}</span><span class="grow"><small>Kategorie</small><b>${esc(CAT[p.cat].name)}</b></span><i class="chev right"></i></button></section>`));
+    <button class="row flat" id="cat"><span class="well">${icon(p.cat, 21)}</span><span class="grow"><small>Kategorie</small><b>${esc(CAT[p.cat].name)}</b></span><i class="chev right"></i></button>
+    ${SUBS[p.cat] ? `<button class="row flat" id="sub-cat"><span class="grow"><small>Unterkategorie</small><b>${esc(subOf(p))}</b></span><i class="chev right"></i></button>` : ''}</section>`));
   const input = $('input', el);
   setupKeys(input, foodNames(input));
   input.onkeydown = e => { if (e.key === 'Enter') input.blur(); };
@@ -145,6 +168,7 @@ register('product', (el, r) => {
     save(); replaceRoute({ id: productId(v) }); render();
   };
   $('#cat', el).onclick = () => pickCategory(p.cat, c => { p.keys.forEach(k => { state.cats[k] = c; }); save(); render(); });
+  if (SUBS[p.cat]) $('#sub-cat', el).onclick = () => pickSub(p.cat, subOf(p), s => { p.keys.forEach(k => { state.subs[k] = s; }); save(); render(); });
 
   el.append(html(`<section class="block"><div class="facts">
       <div><small>Preis je ${per}</small><b>${euro(prices[0])}</b></div>
