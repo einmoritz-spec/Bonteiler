@@ -1,16 +1,16 @@
 import { nameKey } from './parser.js';
 import { VERSION } from './version.js';
-import { $, esc, euro, fmtDate, plural, state, save, sortBons, herShare, setSettled, icon, go, back, start, render, refresh, register, route, openTab, html, segmented, switchRow, bonsShown, showBons, toast, bonRow, openSheet, closeSheet } from './core.js';
+import { $, esc, nameHtml, euro, fmtDate, plural, state, save, sortBons, herShare, setSettled, icon, go, back, start, render, refresh, register, route, openTab, html, segmented, switchRow, bonsShown, showBons, toast, bonRow, openSheet, closeSheet } from './core.js';
 import { productId, shopOf, isoDay } from './data.js';
 import { sameBon, adoptKnown } from './receipt.js';
 import { readFile, isPdf, isImage, release } from './reader.js';
 import { norm } from './categories.js';
 import { showArchive } from './pages.js';
-import { tickBought, changeList, foodNames } from './list.js';
+import { tickBought, changeList, foodNames, tidyList } from './list.js';
 import { newId, connect, home } from './sync.js';
 import { invite, shareStatus } from './share.js';
 import { touch, ownKeys, setOwnKeys, setupKeys, redraw } from './keyboard.js';
-import { change, stockChanges, book, rebook, takeBack, hasGoods, settleBooked, startPast, assign, runDown } from './stock.js';
+import { change, stockChanges, book, rebook, takeBack, hasGoods, settleBooked, startPast, assign, runDown, clean, renameItem, tidyStock } from './stock.js';
 import { reminderRow, answered } from './remind.js';
 import { forHome, isMeal } from './stock-data.js';
 import { addDays, backup, backupHint, backupStatus, markLoaded } from './backup.js';
@@ -38,7 +38,7 @@ async function takeFiles(files) {
     catch (e) { console.error(e); failed.push({ file: f, error: e }); continue; }
     const known = Object.fromEntries(state.bons.flatMap(b => b.items.map(i => [i.key, i.name])));
     if (r.photo) adoptKnown(r.items, new Map(Object.entries(known)));
-    r.items.forEach(i => { i.name = state.names[i.key] || known[i.key] || i.name; });
+    r.items.forEach(i => { i.name = state.names[i.key] || known[i.key] || (forHome(r) && !i.coupon ? clean(i.name, { shop: r.shop }) : i.name); });
     const photo = r.photo; delete r.photo;
     const existing = state.bons.find(b => sameBon(b, r));
     if (existing) {
@@ -159,7 +159,7 @@ register('bon', (el, r) => {
   if (bon.in && Object.keys(bon.in).length) {
     const n = Object.keys(bon.in).length, ask = bon.ask?.length;
     const card = html(`<div class="card remind"><div class="row"><span class="well">${icon('stock', 21)}</span><span class="grow"><b>${n} im Vorrat</b>${ask ? `<small>${ask === 1 ? 'Einen neuen' : `${ask} neue`} kurz zuordnen</small>` : ''}</span></div>${ask ? '<button class="soft">Zuordnen</button>' : ''}</div>`);
-    if (ask) $('.soft', card).onclick = () => assign(bon, renameItem, () => tickBought([bon]));
+    if (ask) $('.soft', card).onclick = () => assign(bon, () => tickBought([bon]));
     el.append(card);
   }
   const split = html('<div class="split"><span>Wer zahlt was?</span><button class="soft" id="rest"></button></div>');
@@ -175,7 +175,7 @@ register('bon', (el, r) => {
     if (item.discount) sub.push(`Coupon ${euro(item.discount)}`);
     if (item.rabatt) sub.push('rabattiert');
     if (item.coupon) sub.push('Coupon');
-    li.innerHTML = `<div class="bg"><span>½</span><span>Ganz</span></div><div class="row"><div class="n"><div>${esc(item.name)}</div>${sub.length ? `<small>${sub.map(x => esc(x).replace(/ /g, '\u00a0')).join('\u00a0· ')}</small>` : ''}</div>
+    li.innerHTML = `<div class="bg"><span>½</span><span>Ganz</span></div><div class="row"><div class="n"><div>${nameHtml(item.name)}</div>${sub.length ? `<small>${sub.map(x => esc(x).replace(/ /g, '\u00a0')).join('\u00a0· ')}</small>` : ''}</div>
       <button class="p" aria-label="${esc(item.name)} ändern">${euro(item.price)}</button><div class="seg"></div></div>`;
     const seg = li.querySelector('.seg');
     CHOICES.forEach(([val, label]) => {
@@ -202,7 +202,7 @@ register('bon', (el, r) => {
 // Name antippen = umbenennen (wird für künftige Bons gemerkt)
 function rename(el, item) {
   el.onclick = () => {
-    if (el.firstElementChild) return;
+    if ($('input', el)) return;
     const input = html('<input class="edit" aria-label="Name" autocomplete="off" enterkeyhint="done">');
     input.value = item.name;
     el.replaceChildren(input);
@@ -212,13 +212,9 @@ function rename(el, item) {
     input.onblur = () => {
       const v = input.value.trim();
       if (v && v !== item.name) { renameItem(item, v); save(); }
-      el.textContent = item.name;
+      el.innerHTML = nameHtml(item.name);
     };
   };
-}
-function renameItem(item, name) {
-  state.names[item.key] = name;
-  state.bons.forEach(b => b.items.forEach(i => { if (i.key === item.key) i.name = name; }));
 }
 
 // Wischen: nach rechts = ½, nach links = Ganz (nochmal = zurück)
@@ -464,6 +460,7 @@ $('#jsonFile').onchange = async e => {
     if (Array.isArray(data.goods) && Array.isArray(data.moves)) change(...stockChanges(data));
     markLoaded(data.bons);
     sortBons();
+    if (!data.tidy) { state.tidy = 0; tidyNames(); }
     save(); render();
     toast(neu.length ? `${plural(neu.length, 'Bon', 'Bons')} geladen` : 'Sicherung geladen');
   } catch { toast('Datei nicht lesbar'); }
@@ -523,7 +520,32 @@ if ('launchQueue' in window) launchQueue.setConsumer(async p => {
 });
 
 
+// Einmal je Gerät: was schon da ist, bekommt die einheitlichen Namen (names.js). Doppelte Artikel werden dabei zu einem.
+function tidyNames() {
+  if (state.tidy) return;
+  const was = new Map(), neat = (name, o) => { const n = clean(name, o); if (n !== name) was.set(productId(name), n); return n; };
+  for (const b of state.bons) if (forHome(b)) for (const i of b.items) {
+    if (i.coupon || i.price < 0) continue;
+    i.name = neat(i.name, { shop: b.shop });
+    if (state.names[i.key]) state.names[i.key] = i.name;
+  }
+  tidyStock(neat);
+  tidyList(neat);
+  // Was die Tastatur gelernt hat, zieht mit um
+  for (const [id, w] of Object.entries(state.words)) {
+    const name = w.name && (was.get(id) || clean(w.name, { size: true })), to = name && productId(name);
+    if (w.next) w.next = Object.fromEntries(Object.entries(w.next).map(([k, n]) => [productId(was.get(k) || k), n]));
+    if (!name || to === id) continue;
+    const other = state.words[to];
+    if (!other || other.n < w.n) state.words[to] = { ...w, name };
+    delete state.words[id];
+  }
+  state.tidy = 1;
+  save();
+}
+
 const code = invite(); // vor start(), das den Link aufräumt
+tidyNames();
 runDown();
 start();
 if (code) go('share', { code });

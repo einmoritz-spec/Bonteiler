@@ -1,10 +1,12 @@
 // Archiv, Lebensmittel und Auswertung
 import { CATEGORIES, CAT, SUBS, REST, norm } from './categories.js';
 import { entries, products, productId, productKey, SORTS, tree, unitPrice, buckets, previous, groupSum, topRest, inRange, shiftPeriod, isoDay, isoMinute, shopOf } from './data.js';
-import { $, $$, esc, euro, fmtDate, plural, state, save, catOf, icon, go, render, register, replaceRoute, html, toast, segmented, filterSearch, pickCategory, pickSub, subOf, bonRow } from './core.js';
+import { $, $$, esc, nameHtml, euro, fmtDate, plural, state, save, catOf, icon, go, render, register, replaceRoute, html, toast, segmented, filterSearch, pickCategory, pickSub, subOf, bonRow } from './core.js';
 
 import { addToList, changeList, foodNames, homeProducts } from './list.js';
 import { vocabulary, predict } from './food.js';
+import { renameItem } from './stock.js';
+import { sizeFrom } from './stock-data.js';
 import { setupKeys } from './keyboard.js';
 
 const today = () => isoDay(new Date());
@@ -96,7 +98,7 @@ register('products', el => {
 
 function productRow(p) {
   const li = html(`<li><button class="row"><span class="well">${icon(p.cat, 21)}</span>
-    <span class="grow"><b>${esc(p.name)}</b><small>${p.buys.length}× gekauft · zuletzt ${fmtDate(p.last, { day: 'numeric', month: 'short' })}</small></span>
+    <span class="grow"><b>${nameHtml(p.name)}</b><small>${p.buys.length}× gekauft · zuletzt ${fmtDate(p.last, { day: 'numeric', month: 'short' })}</small></span>
     <span class="num">${euro(p.total)}</span></button></li>`);
   $('button', li).onclick = () => go('product', { id: p.id });
   return li;
@@ -149,8 +151,8 @@ register('product', (el, r) => {
   if (!p) { el.append(empty('Diesen Artikel gibt es nicht mehr.')); return { title: 'Artikel' }; }
   const eaten = p.cat === 'restaurant'; // steht für den ganzen Bon fest und ist nichts für die Liste
   const kg = typeof p.buys[0].item.qty === 'string';
-  // Preisvergleich nur zwischen gleichen Einheiten (Stück oder kg)
-  const same = p.buys.filter(e => (typeof e.item.qty === 'string') === kg);
+  // Preisvergleich nur zwischen gleichen Einheiten (Stück oder kg) und gleich großen Packungen
+  const pack = e => sizeFrom(e.item.raw || '').size, same = p.buys.filter(e => (typeof e.item.qty === 'string') === kg && pack(e) === pack(p.buys[0]));
   const prices = same.map(e => unitPrice(e.item));
   const per = kg ? 'kg' : 'Stück';
   el.append(html(`<section class="block">
@@ -163,8 +165,7 @@ register('product', (el, r) => {
   input.onchange = () => {
     const v = input.value.trim();
     if (!v) { input.value = p.name; return; }
-    p.keys.forEach(k => { state.names[k] = v; });
-    state.bons.forEach(b => b.items.forEach(i => { if (p.keys.has(i.key)) i.name = v; }));
+    p.keys.forEach(key => renameItem({ key, name: p.name }, v));
     changeList(...state.list.filter(x => productId(x.name) === p.id).map(x => ({ id: x.id, set: { name: v.slice(0, 80) } })));
     save(); replaceRoute({ id: productKey(v, p.cat) }); render();
   };

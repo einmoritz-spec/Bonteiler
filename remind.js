@@ -3,7 +3,7 @@ import { home, newId, pushKey, setPush } from './sync.js';
 import { daysLeft, enough, lastsText, low } from './use-data.js';
 import { change, today } from './stock.js';
 import { total } from './stock-data.js';
-import { $, esc, state, icon, html, render, toast, openTab, switchRow } from './core.js';
+import { $, esc, nameHtml, state, icon, html, render, toast, openTab, switchRow } from './core.js';
 import { addToList, onList } from './list.js';
 
 const running = () => state.goods.filter(g => low(state, g, today()) && !onList(g.name)).sort((a, b) => daysLeft(state, a) - daysLeft(state, b));
@@ -21,7 +21,7 @@ function stillEnough(goods) {
 export function hint() {
   const [g] = running();
   if (!g) return null;
-  const card = html(`<div class="card remind low"><div class="row"><span class="well">${icon('bell', 21)}</span><span class="grow"><b>${esc(g.name)}</b><small>${total(state, g) ? `reicht ${daysLeft(state, g) < 0.5 ? '' : 'noch '}${lastsText(daysLeft(state, g))}` : 'müsste bald leer sein'}</small></span></div>
+  const card = html(`<div class="card remind low"><div class="row"><span class="well">${icon('bell', 21)}</span><span class="grow"><b>${nameHtml(g.name)}</b><small>${total(state, g) ? `reicht ${daysLeft(state, g) < 0.5 ? '' : 'noch '}${lastsText(daysLeft(state, g))}` : 'müsste bald leer sein'}</small></span></div>
     <button class="soft">Auf die Liste</button><button class="round" aria-label="${esc(g.name)}: noch genug">${icon('close', 18)}</button></div>`);
   $('.soft', card).onclick = () => toList([g]);
   $('.round', card).onclick = () => stillEnough([g]);

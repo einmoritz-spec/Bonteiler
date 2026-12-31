@@ -158,19 +158,22 @@ export function linesOf(bon, cat) {
   return [...lines.values()];
 }
 const amountFor = (l, g) => l.grams && (g.unit === 'lose' || (g.unit === 'g' && g.size)) ? { amount: l.grams, unit: true } : { amount: l.packs, unit: false };
+// Die Größe steht nur noch im Text vom Bon, nicht mehr im Namen
+const sizeOf = i => { const s = sizeFrom(i.raw || ''); return s.size ? s : sizeFrom(i.name); };
 const live = (db, id) => { const g = id && target(db.goods, id); return g && !g.gone ? g : null; };
 
 // Bucht einen Bon als Ganzes: neu, geändert und weggefallen gegenüber der vorigen Meldung (bon.in).
 // changes gehen in den Vorrat, set gehört an den Bon: in = gebucht, ask = noch zuzuordnen.
-export function bookBon(db, bon, cat, newId) {
+// find(db, name, laden) erkennt denselben Artikel auch unter anderem Namen, siehe names.js.
+export function bookBon(db, bon, cat, newId, find = findGood) {
   const ref = refOf(bon), was = bon.in || {}, now = {}, changes = [], made = [], ask = [];
   for (const l of linesOf(bon, cat)) {
     const nid = nameId(shopName(bon), l.key), id = db.known[nid];
     if (id === '') continue;
     const name = l.item.name.slice(0, 80);
-    let g = live(db, id) || live(db, was[l.key]?.[2]) || findGood(db, name) || made.find(x => keyOf(x.name) === keyOf(name));
+    let g = live(db, id) || live(db, was[l.key]?.[2]) || find(db, name, shopName(bon)) || made.find(x => keyOf(x.name) === keyOf(name));
     if (!g) {
-      g = { id: newId(), name, cat: l.cat, ...(l.grams ? { unit: 'lose', size: l.grams } : sizeFrom(name)) };
+      g = { id: newId(), name, cat: l.cat, ...(l.grams ? { unit: 'lose', size: l.grams } : sizeOf(l.item)) };
       made.push(g); ask.push(l.key);
       changes.push({ t: 'good', id: g.id, put: { name, cat: g.cat, unit: g.unit, size: g.size } });
     }
