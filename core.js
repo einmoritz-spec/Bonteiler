@@ -2,7 +2,7 @@
 import { CAT, CATEGORIES, guessCategory } from './categories.js';
 
 const KEY = 'bonteiler-v1';
-const EMPTY = () => ({ bons: [], memory: {}, names: {}, cats: {}, list: [] });
+const EMPTY = () => ({ bons: [], memory: {}, names: {}, cats: {}, list: [], goods: [], moves: [] });
 
 export const $ = (s, el = document) => el.querySelector(s);
 export const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -164,7 +164,8 @@ export function render() {
   el.className = `page-${route.view}`;
   el.innerHTML = '';
   $('#bar')?.remove(); $('#tabs')?.remove();
-  const { title, sub = '', actions = [] } = views[route.view](el, route);
+  const { title, sub = '', actions = [], live } = views[route.view](el, route);
+  redraw = live || render;
   if (top) actions.push({ icon: 'sliders', label: 'Einstellungen', fn: () => go('settings') });
   $('header').classList.toggle('top', top);
   $('#back').classList.toggle('hidden', top);
@@ -181,8 +182,9 @@ export function render() {
 }
 
 // Der andere hat etwas geändert: neu zeichnen, was davon zu sehen ist, sonst nur die Zahl in der Leiste
+let redraw = render; // eine Seite kann sich selbst nachzeichnen, damit z. B. ihr Suchfeld bleibt
 export function refresh(...shows) {
-  if (shows.includes(route.view)) return render();
+  if (shows.includes(route.view)) redraw();
   const tab = TAB_OF[route.view];
   if (tab) $('#tabs')?.replaceWith(tabBar(tab));
 }
@@ -265,8 +267,8 @@ export function filterSearch(placeholder, values, fields, draw) {
 const SHUT_KEY = 'vorrat-zu';
 const shut = new Set();
 try { JSON.parse(localStorage.getItem(SHUT_KEY))?.forEach(k => shut.add(k)); } catch {}
-export function group(key, ic, name, rows) {
-  const d = html(`<details class="group" ${shut.has(key) ? '' : 'open'}><summary>${icon(ic, 20)}<b>${esc(name)}</b><small>${rows.length}</small><i class="chev"></i></summary><ul class="rows"></ul></details>`);
+export function group(key, ic, name, rows, open = false) {
+  const d = html(`<details class="group" ${shut.has(key) && !open ? '' : 'open'}><summary>${icon(ic, 20)}<b>${esc(name)}</b><small>${rows.length}</small><i class="chev"></i></summary><ul class="rows"></ul></details>`);
   $('ul', d).append(...rows);
   $('summary', d).onclick = () => {
     if (d.open) shut.add(key); else shut.delete(key);
@@ -309,18 +311,18 @@ export function pickCategory(current, onPick) {
 }
 
 let toastTimer;
-export function toast(msg, action) {
+export function toast(msg, ...actions) {
   const t = $('#toast');
   t.innerHTML = `<span>${esc(msg)}</span>`;
-  if (action) {
+  for (const action of actions.filter(Boolean)) {
     const b = document.createElement('button');
     b.textContent = action.label;
-    b.onclick = () => { action.fn(); t.classList.add('hidden'); };
+    b.onclick = () => { t.classList.add('hidden'); action.fn(); };
     t.append(b);
   }
   t.classList.remove('hidden');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.add('hidden'), action ? 5000 : 2500);
+  toastTimer = setTimeout(() => t.classList.add('hidden'), actions.some(Boolean) ? 5000 : 2500);
 }
 
 // Bon-Zeile (Bons und Archiv): Haken = abgerechnet

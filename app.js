@@ -8,7 +8,7 @@ import { showArchive } from './pages.js';
 import { tickBought, changeList } from './list.js';
 import { newId, connect, home } from './sync.js';
 import { invite, shareStatus } from './share.js';
-import './stock.js';
+import { change, stockChanges } from './stock.js';
 import { backup, backupHint, backupStatus, markLoaded } from './backup.js';
 
 const CHOICES = [['halb', '½'], ['sie', 'Ganz']];
@@ -391,7 +391,7 @@ register('settings', el => {
     <li><button class="row" id="import"><span class="well">${icon('load', 20)}</span><span class="grow"><b>Laden</b><small>Aus einer Sicherung ergänzen</small></span></button></li></ul>`);
   $('#export', card).onclick = backup;
   $('#import', card).onclick = () => $('#jsonFile').click();
-  el.append(card, html(`<p class="empty">${home ? 'Die Liste liegt auf eurem Server. Bons und Fotos bleiben auf diesem Gerät.' : 'Alles bleibt auf diesem Gerät, auch deine Fotos.'}<br>Version ${VERSION}</p>`));
+  el.append(card, html(`<p class="empty">${home ? 'Liste und Vorrat liegen auf eurem Server. Bons und Fotos bleiben auf diesem Gerät.' : 'Alles bleibt auf diesem Gerät, auch deine Fotos.'}<br>Version ${VERSION}</p>`));
   return { title: 'Einstellungen' };
 });
 
@@ -410,6 +410,7 @@ $('#jsonFile').onchange = async e => {
     const onList = new Set(state.list.map(x => productId(x.name)));
     if (Array.isArray(data.list)) changeList(...data.list.filter(x => x?.name && !onList.has(productId(x.name)))
       .map(({ name, qty = 1, done = false, added }) => ({ id: newId(), put: { name, qty, done, ...(added && { added }) } })));
+    if (Array.isArray(data.goods) && Array.isArray(data.moves)) change(...stockChanges(data));
     markLoaded(data.bons);
     sortBons();
     save(); render();

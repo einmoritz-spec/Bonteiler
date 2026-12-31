@@ -1,8 +1,8 @@
 # Server von „Vorrat“
 
-Ein Cloudflare Worker mit dem Namen `vorrat`. Er besteht aus `server/index.js` und der gemeinsamen Regel `list-data.js`, ohne Bibliotheken und ohne Build-Schritt.
+Ein Cloudflare Worker mit dem Namen `vorrat`. Er besteht aus `server/index.js` und den gemeinsamen Regeln `list-data.js` und `stock-data.js` (davon nur der Teil bis „Minus und Anzahl“), ohne Bibliotheken und ohne Build-Schritt.
 
-- `House`: ein Durable Object je Haushalt mit Liste und Geräten. Zugänge sind nur als Prüfsumme gespeichert.
+- `House`: ein Durable Object je Haushalt mit Liste, Vorrat und Geräten. Zugänge sind nur als Prüfsumme gespeichert.
 - `Door`: ein Durable Object für Kopplungscodes (10 Minuten, einmal) und die Bremse gegen Ausprobieren.
 - `ORIGIN`: die einzige Adresse, von der Anfragen angenommen werden (`https://einmoritz-spec.github.io`).
 
@@ -10,7 +10,7 @@ Bons, Beträge und Fotos gehen nie an den Server.
 
 ## Veröffentlichen
 
-Immer zuerst den Server, dann die App. Hochgeladen wird über die Cloudflare-API (`PUT /accounts/{id}/workers/scripts/vorrat`) mit beiden Dateien als Module und diesen Angaben:
+Immer zuerst den Server, dann die App. Hochgeladen wird über die Cloudflare-API (`PUT /accounts/{id}/workers/scripts/vorrat`) mit den drei Dateien als Module und diesen Angaben:
 
 ```json
 {
@@ -25,6 +25,6 @@ Immer zuerst den Server, dann die App. Hochgeladen wird über die Cloudflare-API
 }
 ```
 
-`migrations` gehört nur zum allerersten Hochladen. Eine Änderung an `list-data.js` betrifft App und Server.
+`migrations` gehört nur zum allerersten Hochladen. Eine Änderung an `list-data.js` oder `stock-data.js` betrifft App und Server. Der Server muss auch die vorige App-Version noch verstehen.
 
 Tests: `node --test tests/shared.test.mjs`
