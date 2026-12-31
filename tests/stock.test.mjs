@@ -1,0 +1,87 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { changeStock, total, takeOne, takeAll, showStock, bars, sizeFrom, asChanges, findGood } from '../stock-data.js';
+
+let k = 0;
+const id = () => `row-${String(k++).padStart(6, '0')}`;
+function shelf(...goods) {
+  const db = { goods: [], moves: [] };
+  for (const [name, packs, unit = '', size = null, cat = 'milch'] of goods) {
+    const g = id();
+    changeStock(db, { t: 'good', id: g, put: { name, cat, unit, size } });
+    if (packs) changeStock(db, { t: 'move', id: id(), put: { good: g, amount: packs, kind: 'add', day: '2026-12-31' } });
+  }
+  return db;
+}
+const move = (db, g, amount, unit = false, kind = 'eat') => changeStock(db, { t: 'move', id: id(), put: { good: g.id, amount, unit, kind, day: '2026-12-31' } });
+const show = (db, g) => showStock(g, total(db, g));
+
+test('Etwas ist alle: die vier Fälle aus dem Plan, auch mit Rückgängig', () => {
+  const db = shelf(['Veganes Mett', 2, 'g', 180, 'fertig'], ['Skyr natur', 3, 'g', 400], ['Eier', 1, 'Stück', 10], ['Blattspinat', 1, '', null, 'fertig']);
+  const [mett, skyr, eier, spinat] = db.goods;
+  move(db, skyr, -200, true); move(db, eier, -3, true);
+  for (const [g, before, after] of [[mett, '2 Packungen', '1 Packung'], [skyr, '2½ Becher', '2 Becher'], [eier, '7 von 10', '6 von 10'], [spinat, '1 Packung', null]]) {
+    assert.equal(show(db, g), before);
+    const c = takeOne(db, g, id);
+    changeStock(db, { t: 'move', ...c });
+    if (after) assert.equal(show(db, g), after); else assert.equal(total(db, g), 0);
+    changeStock(db, { t: 'move', id: c.id, drop: true });
+    assert.equal(show(db, g), before, 'Rückgängig');
+  }
+});
+test('Minus ohne Bestand tut nichts, unter null geht es nicht', () => {
+  const db = shelf(['Skyr', 1, 'g', 400]), [g] = db.goods;
+  move(db, g, -900, true);
+  assert.equal(total(db, g), 0);
+  assert.equal(takeOne(db, g, id), null); assert.equal(takeAll(db, g), null);
+  move(db, g, 1); assert.equal(total(db, g), 400);
+});
+test('Beide haken denselben Becher ab: zählt einmal. Zwei Eier sind zwei Eier', () => {
+  const db = shelf(['Skyr', 3, 'g', 400], ['Eier', 1, 'Stück', 10]), [skyr, eier] = db.goods;
+  for (const g of [skyr, eier]) {
+    const a = takeOne(db, g, id), b = takeOne(db, g, id);
+    changeStock(db, { t: 'move', ...a }); changeStock(db, { t: 'move', ...b });
+  }
+  assert.equal(total(db, skyr), 800); assert.equal(total(db, eier), 8);
+  changeStock(db, { t: 'move', ...takeOne(db, skyr, id) }); // danach ist es der nächste
+  assert.equal(total(db, skyr), 400);
+});
+test('Nochmal abhaken nach Rückgängig zählt wieder', () => {
+  const db = shelf(['Skyr', 2]), [g] = db.goods, c = takeOne(db, g, id);
+  changeStock(db, { t: 'move', ...c }); changeStock(db, { t: 'move', id: c.id, drop: true });
+  changeStock(db, { t: 'move', ...takeOne(db, g, id) });
+  assert.equal(total(db, g), 1);
+});
+test('Alles leer', () => {
+  const db = shelf(['Skyr', 3, 'g', 400]), [g] = db.goods;
+  move(db, g, -150, true); changeStock(db, { t: 'move', ...takeAll(db, g) });
+  assert.equal(total(db, g), 0);
+});
+test('Packungsgröße nachtragen lässt die Packungen stehen', () => {
+  const db = shelf(['Skyr', 3]), [g] = db.goods;
+  changeStock(db, { t: 'good', id: g.id, set: { unit: 'g', size: 400 } });
+  assert.equal(total(db, g), 1200); assert.equal(show(db, g), '3 Becher');
+  const part = { goods: [{ ...g, size: null, start: 2 }], moves: [] }; // älterer Bestand ohne Einzelzeilen
+  changeStock(part, { t: 'good', id: g.id, set: { unit: 'g', size: 500 } });
+  assert.equal(total(part, part.goods[0]), 1000);
+});
+test('Gleicher Artikel auf beiden Handys: einer bleibt, beim Verbinden zählt der größere Bestand', () => {
+  const a = shelf(['Milch', 2], ['Reis', 1]), b = shelf([' milch', 3, 'ml', 1000]);
+  for (const c of asChanges(b, id, '2026-12-31')) changeStock(a, c, 'L');
+  const g = findGood(a, 'Milch');
+  assert.equal(a.goods.filter(x => !x.gone).length, 2);
+  assert.equal(g.size, 1000); assert.equal(show(a, g), '3 Packungen');
+});
+test('Anzeige', () => {
+  const t = (name, now, unit = '', size = null, cat = 'vorrat') => showStock({ name, unit, size, cat }, now);
+  assert.equal(t('Klopapier', 2, 'Stück', 20), '2 von 20 Rollen'); assert.equal(t('Eier', 17, 'Stück', 10), '17 Stück');
+  assert.equal(t('Bananen', 4, '', null, 'obst'), '4 Stück'); assert.equal(t('Bananen', 1, '', null, 'obst'), '1 Stück');
+  assert.equal(t('Skyr', 200, 'g', 400), '½ Becher'); assert.equal(t('Skyr', 390, 'g', 400), 'angebrochen'); assert.equal(t('Skyr', 10, 'g', 400), 'fast leer');
+  assert.equal(t('Skyr', 1190, 'g', 400), '3 Becher'); assert.equal(t('Olivenöl', 750, 'ml', 500), '1½ Flaschen');
+  assert.deepEqual(bars({ size: 400 }, 1000), [1, 1, .5]); assert.equal(bars({ size: null }, 12).length, 5);
+});
+test('Packungsgröße aus dem Namen', () => {
+  assert.deepEqual(sizeFrom('Skyr natur 400g'), { unit: 'g', size: 400 }); assert.deepEqual(sizeFrom('Wasser 1,5 L'), { unit: 'ml', size: 1500 });
+  assert.deepEqual(sizeFrom('Eier 10er'), { unit: 'Stück', size: 10 }); assert.deepEqual(sizeFrom('Klopapier 20 Rollen'), { unit: 'Stück', size: 20 });
+  assert.deepEqual(sizeFrom('Milch 3,5%'), { unit: '', size: null }); assert.deepEqual(sizeFrom('5 Gurken'), { unit: '', size: null });
+});

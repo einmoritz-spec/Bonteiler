@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
 import { change, visible } from '../list-data.js';
+import { total, takeOne } from '../stock-data.js';
 
 registerHooks({
   resolve: (s, c, next) => s === 'cloudflare:workers'
@@ -176,4 +177,41 @@ test('Höchstens fünf neue Haushalte je Anschluss und Tag', async () => {
   const { ask } = cloud();
   for (let i = 0; i < 5; i++) assert.equal((await ask('/create', { letter: 'a' })).status, 200);
   assert.equal((await ask('/create', { letter: 'a' })).status, 429);
+});
+
+/* ---------- Vorrat auf dem Server ---------- */
+const good = (id, name, x = {}) => ({ n: n(), t: 'good', id: `listed-${id}`, put: { name, cat: 'milch', unit: '', size: null, ...x } });
+const move = (id, to, amount, x = {}) => ({ n: n(), t: 'move', id: `move-${id}`.padEnd(9, '0'), put: { good: `listed-${to}`, amount, kind: 'add', day: '2026-12-31', ...x } });
+test('Server: Vorrat prüft jede Änderung', () => {
+  assert.ok(valid(good('1', 'Skyr', { unit: 'g', size: 400 }))); assert.ok(valid(move('1', '1', -200, { unit: true })));
+  assert.ok(valid({ t: 'good', id: 'listed-1', set: { cat: 'obst' } })); assert.ok(valid({ t: 'move', id: 'move-1234', drop: true }));
+  for (const bad of [good('1', ''), good('1', 'x', { size: -1 }), good('1', 'x', { gone: true }), good('1', 'x', { cat: '<b>' }), move('1', '1', NaN), move('1', '1', 1, { kind: 'x' }),
+    { t: 'move', id: 'move-1234', set: { amount: 5 } }, { t: 'good', id: 'listed-1', drop: true }, { t: 'x', id: 'listed-1', drop: true }]) assert.equal(valid(bad), false, JSON.stringify(bad));
+});
+test('Server: Vorrat, beide legen denselben Artikel an und haken denselben Becher ab', async () => {
+  const { a, b, open } = await two();
+  const view = s => { const g = s.last('stock').at(-1); return [g.name, total({ goods: [g], moves: g.moves }, g)]; };
+  await a.tell({ changes: [good('s', 'Skyr', { unit: 'g', size: 400 }), move('1', 's', 3), move('2', 's', -200, { unit: true, kind: 'eat' })] });
+  await b.tell({ changes: [good('t', 'skyr '), move('3', 't', 1)] });
+  assert.deepEqual(view(a.s), ['Skyr', 1400]); assert.deepEqual(view(b.s), view(a.s));
+  assert.deepEqual(b.s.last('alias'), { 'listed-t': 'listed-s' });
+  const g = a.s.last('stock').at(-1), one = takeOne({ goods: [g], moves: g.moves }, g);
+  await a.tell({ changes: [{ n: n(), t: 'move', ...one }] }); await b.tell({ changes: [{ n: n(), t: 'move', ...one }] });
+  assert.equal(view((await open(a)).s)[1], 1200);
+  await a.tell({ changes: [{ n: n(), t: 'move', id: one.id, drop: true }] });
+  assert.equal(view(b.s)[1], 1400);
+});
+test('Server: schickt nur die letzten Bewegungen, der Bestand stimmt trotzdem', async () => {
+  const { a } = await two();
+  await a.tell({ changes: [good('s', 'Eier', { unit: 'Stück', size: 10 }), ...Array.from({ length: 20 }, (_, i) => move(`x${100 + i}`, 's', i % 4 ? -1 : 1, { unit: i % 4 > 0 }))] });
+  const g = a.s.last('stock')[0];
+  assert.equal(g.moves.length, 6); assert.equal(total({ goods: [g], moves: g.moves }, g), 35);
+  await a.tell({ changes: [{ n: n(), t: 'good', id: 'listed-s', set: { size: 12 } }] });
+  const h = a.s.last('stock')[0]; assert.equal(total({ goods: [h], moves: h.moves }, h), 45);
+});
+test('Server: ein Haushalt aus der Zeit vor dem Vorrat bekommt die Tabellen nachträglich', async () => {
+  const { env, a } = await two(), old = env.HOUSE.getByName(a.house);
+  old.sql.exec('DROP TABLE goods; DROP TABLE moves; SELECT 1');
+  const again = new House(old.ctx, env);
+  assert.deepEqual(again.goods(), []);
 });

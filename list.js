@@ -3,9 +3,11 @@ import { CATEGORIES, CAT, guessCategory } from './categories.js';
 import { entries, products, productId, SORTS, estimate, shopPrices, parseEntry, suggest, shiftMonth, isoDay, isoMinute, bought, shopOf } from './data.js';
 import { change, visible } from './list-data.js';
 import { home, send, sharedList, newId, online } from './sync.js';
-import { $, esc, euro, fmtDate, plural, state, save, catOf, icon, go, register, render, html, group, toast, openSheet, closeSheet } from './core.js';
+import { addToStock, inStock } from './stock.js';
+import { $, esc, euro, fmtDate, plural, state, save, catOf, icon, go, register, render, html, group, segmented, toast, openSheet, closeSheet } from './core.js';
 
 const find = name => state.list.find(x => productId(x.name) === productId(name));
+export const onList = name => { const x = find(name); return !!x && !x.done; };
 const current = id => state.list.find(x => x.id === id);
 
 // Ältere Einträge kennen noch keine Nummer. Verbunden zählt der gemeinsame Stand.
@@ -49,17 +51,19 @@ const knownProducts = () => {
 };
 
 // Blatt der runden Taste. Bleibt offen, damit man mehreres nacheinander eintragen kann.
-export function openAdd() {
+export function openAdd(to = 'list') {
   const { known, byId } = knownProducts();
   const parse = text => parseEntry(text, id => byId.has(id));
-  const d = openSheet('Auf die Liste', `<h2>Auf die Liste</h2><form class="search">${icon('search', 19)}<input type="text" placeholder="Was brauchst du?" aria-label="Artikel" autocomplete="off" enterkeyhint="done"></form>
+  const d = openSheet('Auf die Liste', `<form class="search">${icon('search', 19)}<input type="text" placeholder="Was brauchst du?" aria-label="Artikel" autocomplete="off" enterkeyhint="done"></form>
     <p class="added" role="status"></p><div></div>`);
   d.classList.add('tall');
   const input = $('input', d), hints = $('div', d);
+  d.prepend(segmented([['list', 'Auf die Liste'], ['stock', 'In den Vorrat']], to, v => { to = v; $('.added', d).textContent = ''; draw(); input.focus(); }, 'Wohin'));
 
   const add = (name, qty = 1) => {
-    addToList(name, qty); render();
-    $('.added', d).textContent = `${find(name).qty > 1 ? `${find(name).qty}× ` : ''}${name} steht auf der Liste`;
+    if (to === 'stock') addToStock(name, qty, byId.get(productId(name))?.cat); else addToList(name, qty);
+    render();
+    $('.added', d).textContent = to === 'stock' ? `${name}: ${inStock(name)} im Vorrat` : `${find(name).qty > 1 ? `${find(name).qty}× ` : ''}${name} steht auf der Liste`;
     input.value = ''; draw();
   };
   const addTyped = () => {
@@ -80,14 +84,14 @@ export function openAdd() {
         $('button', li).onclick = fn;
         ul.append(li);
       };
-      for (const p of suggest(known, name)) row(p.cat, p.name, `${p.buys.length}× gekauft · ${p.buys[0].shop} · ${euro(estimate(p))}`, () => add(p.name, qty));
+      for (const p of suggest(known, name)) row(p.cat, p.name, `${p.buys.length}× gekauft · ${inStock(p.name) ? `noch ${inStock(p.name)}` : `${p.buys[0].shop} · ${euro(estimate(p))}`}`, () => add(p.name, qty));
       if (!byId.has(productId(name))) row(guessCategory({ raw: name, name }), `„${name}“ neu anlegen`, CAT[guessCategory({ raw: name, name })].name, addTyped);
       hints.append(ul);
       return;
     }
     // Ohne Eingabe: was in den letzten Monaten oft gekauft wurde und noch fehlt
     const since = shiftMonth(isoDay(new Date()).slice(0, 7), -3);
-    const often = known.filter(p => p.buys.length > 1 && p.last >= since && CAT[p.cat].id !== 'wohnen' && !find(p.name)).sort(SORTS.count).slice(0, 8);
+    const often = known.filter(p => p.buys.length > 1 && p.last >= since && CAT[p.cat].id !== 'wohnen' && !(to === 'stock' ? inStock(p.name) : find(p.name))).sort(SORTS.count).slice(0, 8);
     if (!often.length) return;
     const chips = html('<div class="chips"></div>');
     for (const p of often) {
@@ -124,7 +128,17 @@ register('list', el => {
       changeList(...gone.map(x => ({ id: x.id, drop: true }))); render();
       toast(`${plural(done.length, 'Artikel', 'Artikel')} entfernt`, { label: 'Rückgängig', fn: () => { putBack(gone); render(); } });
     };
-    el.append(html(`<h2>Erledigt <small>${done.length}</small></h2>`), ul, clear);
+    // Ohne Bon: Gekauftes von Hand in den Vorrat räumen
+    const put = html('<button class="quiet">In den Vorrat</button>');
+    put.onclick = () => {
+      const gone = done.map(o => o.x);
+      gone.forEach(x => addToStock(x.name, x.qty, byId.get(productId(x.name))?.cat));
+      changeList(...gone.map(x => ({ id: x.id, drop: true }))); render();
+      toast(`${plural(gone.length, 'Artikel', 'Artikel')} im Vorrat`);
+    };
+    const both = html('<div class="sheet-actions"></div>');
+    both.append(clear, put);
+    el.append(html(`<h2>Erledigt <small>${done.length}</small></h2>`), ul, both);
   }
 
   function row({ x, p }) {
@@ -166,4 +180,4 @@ register('list', el => {
       priced.length && without && `${without} ohne Preis`,
       home?.wait.length && !online() && 'wartet auf Netz'].filter(Boolean).join(' · '),
   };
-}, { icon: 'plus', label: 'Auf die Liste', fn: openAdd });
+}, { icon: 'plus', label: 'Auf die Liste', fn: () => openAdd() });
