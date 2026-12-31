@@ -1,5 +1,5 @@
 // Seite „Gemeinsam nutzen“: Haushalt anlegen, Geräte verbinden und entfernen
-import { loadStock, stockChanges } from './stock.js';
+import { loadStock, stockChanges, settleBooked, startPast } from './stock.js';
 import { $, esc, state, save, icon, render, refresh, register, route, html, toast, openSheet } from './core.js';
 import { home, online, onSync, sharedList, sharedStock, pair, requestCode, removeDevice, leave } from './sync.js';
 
@@ -25,14 +25,14 @@ function ago(t) {
 let shown = '';
 onSync((what, last) => {
   if (what === 'removed') {
-    if (last) { state.list = last.list; loadStock(last.stock); save(); toast('Dieses Gerät ist nicht mehr verbunden'); }
+    if (last) { state.list = last.list; loadStock(last.stock); settleBooked(state.bons); save(); toast('Dieses Gerät ist nicht mehr verbunden'); }
     offer = null;
     return refresh('list', 'stock', 'share', 'settings');
   }
   if (what === 'list') { state.list = sharedList(); loadStock(sharedStock()); }
   if (offer && home.devices.length > offer.count) { offer = null; toast('Gerät verbunden'); }
   // Nur zeichnen, wenn sich etwas geändert hat: die Antwort auf die eigene Änderung zeigt nichts Neues
-  const now = JSON.stringify([state.list, state.goods, state.moves, home.devices, online(), home.wait.length > 0]);
+  const now = JSON.stringify([state.list, state.goods, state.moves, state.known, home.devices, online(), home.wait.length > 0]);
   if (now !== shown) { shown = now; refresh('list', 'stock', 'share', 'settings'); }
 });
 
@@ -56,7 +56,7 @@ function unconnected(el, code = '') {
     cta.disabled = true; $('.wrong', form).textContent = '';
     try {
       await pair(letter.value.trim(), typed, state.list, stockChanges());
-      state.list = sharedList(); loadStock(sharedStock()); save();
+      state.list = sharedList(); loadStock(sharedStock()); settleBooked(state.bons); startPast(); save();
       toast(typed ? 'Verbunden' : 'Angelegt');
       if (route.view === 'share') render();
     } catch (err) { $('.wrong', form).textContent = err.message; cta.disabled = false; }
@@ -100,7 +100,7 @@ function connected(el) {
     ul.append(li);
   }
   const quit = html('<button class="quiet">Verbindung trennen</button>');
-  quit.onclick = () => ask('Verbindung trennen?', 'Die Liste bleibt auf diesem Gerät, wird aber nicht mehr abgeglichen.', 'Trennen', () => { leave(); offer = null; render(); });
+  quit.onclick = () => ask('Verbindung trennen?', 'Die Liste bleibt auf diesem Gerät, wird aber nicht mehr abgeglichen.', 'Trennen', () => { leave(); settleBooked(state.bons); save(); offer = null; render(); });
   el.append(html('<h2>Verbunden</h2>'), ul);
   if (home.devices.length > 1 && !matchMedia('(display-mode: standalone)').matches) el.append(html('<p class="hint">Tipp: Im Menü des Browsers „Zum Startbildschirm hinzufügen“ wählen, dann öffnet sich Vorrat wie eine App.</p>'));
   el.append(quit);

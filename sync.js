@@ -28,7 +28,7 @@ export function sharedList() {
   return visible(rows);
 }
 export function sharedStock() {
-  const db = { goods: [], moves: [] };
+  const db = { goods: [], moves: [], known: { ...home.names } };
   for (const { moves, ...g } of home.stock || []) { db.goods.push(g); db.moves.push(...moves.map(m => ({ ...m }))); }
   home.wait.forEach(c => c.t && changeStock(db, c, home.letter));
   return db;
@@ -119,6 +119,8 @@ function take(m) {
   if (m.letter) home.letter = m.letter;
   if (m.devices) home.devices = m.devices;
   if (m.list) home.base = m.list;
+  if (m.names) home.names = m.whole ? m.names : { ...home.names, ...m.names };
+  if (m.gone) home.stock = home.stock.filter(g => !m.gone.includes(g.id));
   if (m.stock) {
     const fresh = new Set(m.stock.map(g => g.id));
     home.stock = [...(m.whole ? [] : (home.stock || []).filter(g => !fresh.has(g.id))), ...m.stock];
@@ -130,10 +132,11 @@ function take(m) {
     for (const c of home.wait) {
       c.id = m.alias[c.id] || c.id;
       if (c.put?.good) c.put.good = m.alias[c.put.good] || c.put.good;
+      if (c.join) c.join = m.alias[c.join] || c.join;
     }
   }
   write();
-  emit(m.list || m.stock || m.ok ? 'list' : 'devices');
+  emit(m.list || m.stock || m.names || m.ok ? 'list' : 'devices');
 }
 
 if (typeof document !== 'undefined') {
