@@ -6,6 +6,7 @@ import { ownKeys, setupKeys, redraw } from './keyboard.js';
 import { change, visible } from './list-data.js';
 import { home, send, sharedList, newId, online } from './sync.js';
 import { addToStock, inStock } from './stock.js';
+import { hint } from './remind.js';
 import { $, esc, euro, fmtDate, plural, state, save, catOf, icon, go, register, render, html, group, segmented, toast, openSheet, closeSheet } from './core.js';
 
 const find = name => state.list.find(x => productId(x.name) === productId(name));
@@ -206,6 +207,8 @@ register('list', el => {
   const shared = home?.devices.length > 1;
   const open = all.filter(o => !o.x.done), done = all.filter(o => o.x.done);
 
+  const low = hint();
+  if (low) el.append(low);
   if (!open.length) el.append(html(`<p class="empty">${all.length ? 'Alles eingekauft.' : 'Deine Liste ist leer.<br>Mit dem Plus kommt etwas dazu.'}</p>`));
   // nach Kategorie, so steht zusammen, was im Laden zusammensteht
   for (const c of CATEGORIES) {

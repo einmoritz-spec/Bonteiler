@@ -2,30 +2,43 @@
 import { CATEGORIES, CAT, norm, guessCategory } from './categories.js';
 import { isoDay, shopOf } from './data.js';
 import { changeStock, total, findGood, movesOf, takeOne, takeAll, inPieces, packWord, showStock, showSize, bars, sizeFrom, asChanges, bookBon, unbook, pastOf, linesOf, nameId } from './stock-data.js';
+import { daysLeft, lastsText, learn, runsDown, tick } from './use-data.js';
 import { home, send, sharedStock, newId } from './sync.js';
 import { $, esc, state, save, catOf, icon, html, group, register, render, searchField, segmented, toast, openSheet, closeSheet, pickCategory, fmtDate } from './core.js';
 import { ownKeys, setupKeys, redraw as redrawKeys } from './keyboard.js';
 import { openAdd, addToList, onList, foodNames } from './list.js';
 
-const today = () => isoDay(new Date());
+export const today = () => isoDay(new Date());
 export const loadStock = db => { state.goods = db.goods; state.moves = db.moves; state.known = db.known; };
 if (home) loadStock(sharedStock());
 
 // Einziger Weg, den Vorrat zu ändern: verbunden geht jede Änderung einzeln an den Server
 export function change(...changes) {
   if (home) { send(changes); loadStock(sharedStock()); }
-  else changes.forEach(c => changeStock(state, c));
+  else { changes.forEach(c => changeStock(state, c)); runDown(); }
   save();
   // Zu neuen und umbenannten Artikeln gehört, was die alten Bons über sie wissen
   const named = changes.filter(c => c.t === 'good' && (c.put || c.set?.name || c.join)).map(c => c.join || c.id);
   if (named.length) tellPast(named);
 }
+// Ohne Verbindung lernt und zählt die App selbst, sonst macht das der Server
+export function runDown() {
+  if (home) return;
+  const past = pastOf(state, state.bons.filter(b => !b.in || b.kept), catOf).map(c => ({ id: c.id, ...c.put }));
+  for (const g of state.goods.filter(g => !g.gone)) {
+    g.use = learn([...state.moves, ...past], g, today());
+    const c = tick(state, g, today());
+    if (c) changeStock(state, c);
+  }
+}
+const guessed = g => runsDown(g) && ['use', 'out', 'eat'].includes(movesOf(state, g).at(-1)?.kind) && movesOf(state, g).some(m => m.kind === 'use');
+const stockText = (g, now) => (guessed(g) ? 'etwa ' : '') + showStock(g, now);
 const move = m => ({ t: 'move', id: m.id || newId(), put: { ...m.put, day: today() } });
 export const stockChanges = (db = state) => asChanges(db, newId, today());
 
 export function inStock(name) {
   const g = findGood(state, name), now = g ? total(state, g) : 0;
-  return now ? showStock(g, now) : '';
+  return now ? stockText(g, now) : '';
 }
 // Eine getippte Zahl meint bei Eiern oder Rollen Stück („7 Eier“), sonst Packungen
 export function addToStock(name, qty = 1, cat = '') {
@@ -181,7 +194,7 @@ register('stock', el => {
     }
   }
   function row({ g, now }) {
-    const li = html(`<li class="bon good"><button class="bon-main"><span class="grow"><b>${esc(g.name)}</b><small>${showStock(g, now)}</small></span>${tubes(g, now)}</button>
+    const li = html(`<li class="bon good"><button class="bon-main"><span class="grow"><b>${esc(g.name)}</b><small>${stockText(g, now)}</small></span>${tubes(g, now)}</button>
       <button class="round" aria-label="${esc(g.name)}: eins ist alle">${icon('minus')}</button></li>`);
     $('.bon-main', li).onclick = () => openGood(g.id, redraw);
     $('.round', li).onclick = () => used(g, takeOne(state, g, newId), redraw);
@@ -196,7 +209,7 @@ register('stock', el => {
 /* ---------- Artikelblatt ---------- */
 const DID = { buy: 'gekauft', add: 'dazu', out: 'alle', empty: 'alles leer', count: 'geändert', eat: 'gegessen', level: 'übernommen' };
 function lastMove(g) {
-  const m = movesOf(state, g).at(-1);
+  const m = movesOf(state, g).findLast(m => DID[m.kind]);
   if (!m) return '';
   const n = Math.abs(m.amount).toLocaleString('de-DE', { maximumFractionDigits: 2 });
   const what = m.kind === 'empty' ? '' : m.unit ? `${showSize(Math.abs(m.amount), g.unit)} ` : `${m.kind === 'count' ? (m.amount < 0 ? '−' : '+') : ''}${n} `;
@@ -221,14 +234,15 @@ function openGood(id, redraw) {
     const g = good(), now = g ? total(state, g) : 0;
     if (!now) { d.close(); return; }
     const w = packWord(g), pieces = inPieces(g), loose = g.unit === 'lose';
-    box.innerHTML = `<h2>${esc(g.name)}</h2><p class="amounts">${showStock(g, now)}${g.size && !pieces && !loose ? ` · ${showSize(now, g.unit)}` : ''}</p>${tubes(g, now, 'big')}
+    box.innerHTML = `<h2>${esc(g.name)}</h2><p class="amounts">${stockText(g, now)}${g.size && !pieces && !loose ? ` · ${showSize(now, g.unit)}` : ''}</p>${tubes(g, now, 'big')}
       <button class="cta">${loose ? 'Ist alle' : pieces ? 'Eins ist alle' : `${w.ein} ist alle`}</button>
       <div class="stepper"><button class="round" aria-label="Weniger">${icon('minus')}</button><small>Anzahl ändern</small><button class="round" aria-label="Mehr">${icon('plus')}</button></div>
       <ul class="rows facts-list">
+        ${g.use ? `<li class="row"><span>Reicht noch</span><b>${esc(lastsText(daysLeft(state, g)))}</b></li>` : ''}
         <li><button class="row" data-do="name"><span>Name</span><b>${esc(g.name)}</b><i class="chev right"></i></button></li>
         <li><button class="row" data-do="size"><span>${loose ? 'Menge' : `${w.ein === 'Eine' ? 'Eine' : 'Ein'} ${w.one}`}</span><b>${loose ? 'nach Gewicht' : g.size ? showSize(g.size, g.unit) : 'nur zählen'}</b><i class="chev right"></i></button></li>
         <li><button class="row" data-do="cat"><span>Kategorie</span><b>${esc((CAT[g.cat] || CAT.sonstiges).name)}</b><i class="chev right"></i></button></li>
-        <li class="row"><span>Zuletzt</span><b>${esc(lastMove(g))}</b></li></ul>
+        ${lastMove(g) ? `<li class="row"><span>Zuletzt</span><b>${esc(lastMove(g))}</b></li>` : ''}</ul>
       <div class="sheet-actions"><button class="quiet" data-do="list" ${onList(g.name) ? 'disabled' : ''}>${onList(g.name) ? 'Auf der Liste' : 'Auf die Liste'}</button><button class="quiet" data-do="empty">Alles leer</button></div>`;
     const both = () => { redraw(); if (d.isConnected) draw(); };
     const on = (sel, fn) => { $(sel, box).onclick = fn; };

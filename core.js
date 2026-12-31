@@ -73,6 +73,7 @@ const ICONS = {
   close: '<path d="M8 8l8 8M16 8l-8 8"/>',
   list: '<path d="M10 7h9M10 12h9M10 17h9M4.5 7l1 1 1.8-2M4.5 12l1 1 1.8-2M4.5 17l1 1 1.8-2"/>',
   minus: '<path d="M6 12h12"/>',
+  bell: '<path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.2 1.5H5.3zM10 20.2a2.2 2.2 0 0 0 4 0"/>',
   stock: '<rect x="5" y="4" width="14" height="16" rx="3.2"/><path d="M5 12h14M10.2 8h3.6M10.2 16h3.6"/>',
   receipt: '<path d="M6 4h12v16l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4L6 20zM9.5 8.5h5M9.5 12.5h5"/>',
   camera: '<path d="M4 8.5h3.8L9.4 6h5.2l1.6 2.5H20V19H4z"/><circle cx="12" cy="13.4" r="3"/>',

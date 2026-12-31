@@ -451,3 +451,15 @@ body:has(#bar, #tabs) #busy { bottom: calc(env(safe-area-inset-bottom) + 112px);
 .cat-grid button.on { background: var(--down); box-shadow: var(--press-sm); color: var(--accent-ink); }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } #sheet { animation: none; } }
+
+/* ---------- Erinnern ---------- */
+.remind.low { gap: 4px; margin: 4px 0 20px; padding: 0 2px 0 16px; }
+.remind.low .row { gap: 12px; }
+.remind.low small { text-wrap: balance; }
+.remind.low .soft { padding: 0 14px; }
+.remind.low .round { background: none; box-shadow: none; color: var(--muted); }
+.switch { position: relative; flex: none; width: 50px; height: 30px; border-radius: 999px; background: var(--dip); box-shadow: var(--press-sm); transition: background .2s var(--ease); }
+.switch::after { content: ''; position: absolute; top: 4px; left: 4px; width: 22px; height: 22px; border-radius: 50%; background: var(--ring); transition: transform .2s var(--ease), background .2s var(--ease); }
+[aria-checked=true] .switch { background: var(--hot); }
+[aria-checked=true] .switch::after { transform: translateX(20px); background: #fff; }
+[role=switch]:disabled { opacity: .55; }

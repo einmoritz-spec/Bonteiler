@@ -11,7 +11,7 @@ registerHooks({
   resolve: (s, c, next) => s === 'cloudflare:workers'
     ? { url: 'data:text/javascript,export class DurableObject { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }', shortCircuit: true } : next(s, c),
 });
-const { default: worker, House, Door, valid } = await import('../server/index.js');
+const { default: worker, House, Door, valid, nextEvening } = await import('../server/index.js');
 
 /* ---------- Ersatz für Cloudflare ---------- */
 class Socket {
@@ -39,7 +39,7 @@ function place(Class, env) {
         const rows = s ? s.all(...a).map(r => ({ ...r })) : (db.exec(q), []);
         return { toArray: () => rows, one: () => rows[0] };
       } };
-      const ctx = { storage: { sql, deleteAll: async () => { db = new DatabaseSync(':memory:'); } }, setWebSocketAutoResponse() {},
+      const ctx = { alarm: null, storage: { sql, getAlarm: async () => ctx.alarm, setAlarm: async t => { ctx.alarm = t; }, deleteAlarm: async () => { ctx.alarm = null; }, deleteAll: async () => { db = new DatabaseSync(':memory:'); } }, setWebSocketAutoResponse() {},
         acceptWebSocket: s => sockets.push(s), getWebSockets: () => sockets.filter(s => s.closed === null) };
       all.set(name, new Class(ctx, env));
     }
@@ -229,4 +229,99 @@ test('Server: Bonnamen, Zusammenlegen und ein korrigierter Bon kommen auf beiden
   assert.deepEqual(c.s.last('names'), { [name('1', '').id]: 'listed-s', [name('2', '').id]: '' });
   assert.equal(c.s.last('stock').length, 1);
   assert.deepEqual(b.s.last('gone'), ['listed-h']); // sonst bliebe der aufgegangene Artikel auf dem anderen Handy stehen
+});
+
+/* ---------- Erinnern ---------- */
+import { webcrypto as wc } from 'node:crypto';
+import { b64, unb64, validPush } from '../server/push.js';
+import { plusDays } from '../use-data.js';
+
+const bytesOf = s => new TextEncoder().encode(s);
+// Ein Handy, das Benachrichtigungen annimmt und entschlüsselt, nach RFC 8291 unabhängig vom Server geschrieben
+async function receiver() {
+  const pair = await wc.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+  const pub = new Uint8Array(await wc.subtle.exportKey('raw', pair.publicKey)), auth = wc.getRandomValues(new Uint8Array(16));
+  const hkdf = async (ikm, salt, info, n) => new Uint8Array(await wc.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt, info }, await wc.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveBits']), n * 8));
+  return {
+    to: { endpoint: 'https://fcm.googleapis.com/fcm/send/abc', p256dh: b64(pub), auth: b64(auth) },
+    async open(body) {
+      const b = Buffer.from(body), salt = b.subarray(0, 16), len = b[20], as = b.subarray(21, 21 + len), data = b.subarray(21 + len);
+      assert.equal(b.readUInt32BE(16), 4096);
+      const shared = await wc.subtle.deriveBits({ name: 'ECDH', public: await wc.subtle.importKey('raw', as, { name: 'ECDH', namedCurve: 'P-256' }, false, []) }, pair.privateKey, 256);
+      const secret = await hkdf(shared, auth, Buffer.concat([bytesOf('WebPush: info\0'), pub, as]), 32);
+      const key = await wc.subtle.importKey('raw', await hkdf(secret, salt, bytesOf('Content-Encoding: aes128gcm\0'), 16), 'AES-GCM', false, ['decrypt']);
+      const plain = Buffer.from(await wc.subtle.decrypt({ name: 'AES-GCM', iv: await hkdf(secret, salt, bytesOf('Content-Encoding: nonce\0'), 12) }, key, data));
+      assert.equal(plain.at(-1), 2);
+      return JSON.parse(plain.subarray(0, -1));
+    },
+  };
+}
+const START = '2026-03-02';
+const at = (day, time = '17:30') => Date.parse(`${day}T${time}:00Z`);
+// Haushalt mit zwei Handys; je Artikel drei Käufe im Abstand von 56 Tagen
+async function stocked(t, names, cat = 'haushalt') {
+  t.mock.timers.enable({ apis: ['Date'], now: at(plusDays(START, 112)) });
+  const w = await two(), sent = [];
+  let answer = 201;
+  t.mock.method(globalThis, 'fetch', async (url, o) => { sent.push({ url, ...o }); return new PlainResponse(null, { status: answer }); });
+  await w.a.tell({ changes: names.flatMap((name, i) => [{ n: n(), t: 'good', id: `thing-${i}00`, put: { name, cat, unit: 'Stück', size: 20 } },
+    ...[0, 56, 112].map(d => ({ n: n(), t: 'move', id: `bought-${i}-${d}`, put: { good: `thing-${i}00`, amount: 1, kind: d === 112 ? 'buy' : 'past', day: plusDays(START, d) } }))]) });
+  const house = [...w.env.HOUSE.all.values()][0], phone = await receiver();
+  await w.b.tell({ push: phone.to });
+  const evening = async d => { t.mock.timers.setTime(at(plusDays(START, d), '16:30')); sent.length = 0; await house.alarm(); return Promise.all(sent.map(x => phone.open(x.body))); };
+  return { ...w, house, phone, sent, evening, reply: s => { answer = s; } };
+}
+
+test('18 Uhr in Deutschland, im Winter und im Sommer', () => {
+  assert.equal(new Date(nextEvening(Date.parse('2026-12-31T10:00Z'))).toISOString(), '2026-12-31T17:00:00.000Z');
+  assert.equal(new Date(nextEvening(Date.parse('2026-07-01T16:00Z'))).toISOString(), '2026-07-02T16:00:00.000Z');
+  assert.equal(new Date(nextEvening(Date.parse('2027-03-27T18:00Z'))).toISOString(), '2027-03-28T16:00:00.000Z');
+});
+test('Benachrichtigt wird nur über bekannte Zusteller', async () => {
+  const { to } = await receiver();
+  assert.ok(validPush(to));
+  for (const endpoint of ['http://fcm.googleapis.com/x', 'https://evil.test/x', 'https://fcm.googleapis.com.evil.test/x', 'https://fcm.googleapis.com:8443/x', 'nix']) assert.ok(!validPush({ ...to, endpoint }), endpoint);
+  assert.ok(!validPush({ ...to, auth: 'kurz' })); assert.ok(!validPush(null));
+});
+test('Erinnerung: eine Woche vorher, verschlüsselt und ausgewiesen, danach Ruhe', async t => {
+  const w = await stocked(t, ['Klopapier']);
+  assert.equal(w.b.s.last('push'), true);
+  assert.deepEqual(await w.evening(160), []);
+  assert.deepEqual(await w.evening(161), [{ title: 'Klopapier wird knapp', body: 'Reicht noch etwa 7 Tage. Auf die Liste setzen?', ids: ['thing-000'] }]);
+  const { headers, url } = w.sent[0], [, jwt, k] = headers.Authorization.match(/^vapid t=([^,]+), k=(.+)$/), [head, claims, sig] = jwt.split('.');
+  assert.equal(url, w.phone.to.endpoint);
+  assert.equal(JSON.parse(Buffer.from(unb64(claims))).aud, 'https://fcm.googleapis.com');
+  const key = await wc.subtle.importKey('raw', unb64(k), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+  assert.ok(await wc.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, unb64(sig), bytesOf(`${head}.${claims}`)));
+  await w.a.tell({ key: true });
+  assert.equal(w.a.s.last('key'), k, 'derselbe Ausweis, mit dem sich das Handy anmeldet');
+  assert.deepEqual(await w.evening(162), [], 'nicht jeden Tag');
+  assert.equal(w.a.s.last('stock')[0].moves.at(-1).kind, 'use', 'der Bestand zählt bei beiden herunter');
+});
+test('Erinnerung: mehrere zusammengefasst, Lebensmittel und schon Aufgeschriebenes nicht', async t => {
+  const w = await stocked(t, ['Klopapier', 'Spülmittel', 'Zahnpasta']);
+  await w.a.tell({ changes: [put('1', 'spülmittel')] });
+  assert.deepEqual((await w.evening(163)).map(m => [m.title, m.body, m.ids.length]), [['Klopapier und Zahnpasta werden knapp', 'Auf die Liste setzen?', 2]]);
+  t.mock.reset(); t.mock.timers.reset();
+  const food = await stocked(t, ['Reis'], 'vorrat');
+  assert.deepEqual(await food.evening(167), []);
+});
+test('Erinnerung: „Noch genug“ verschiebt sie, abgemeldete Handys werden vergessen', async t => {
+  const w = await stocked(t, ['Klopapier']);
+  assert.equal((await w.evening(161)).length, 1);
+  await w.b.tell({ changes: [{ n: n(), t: 'move', id: 'enough-001', put: { good: 'thing-000', amount: 2.5, unit: true, kind: 'enough', day: plusDays(START, 161) } }] });
+  assert.deepEqual(await w.evening(167), []);
+  w.reply(410);
+  let day = 168; while (!(await w.evening(day)).length && day < 200) day++;
+  assert.ok(day >= 168 && day < 185, String(day));
+  assert.deepEqual(await w.evening(day + 1), [], 'Adresse gibt es nicht mehr');
+});
+test('Wecker: beginnt mit der ersten Verbindung und endet mit dem letzten Gerät', async t => {
+  const w = await stocked(t, ['Klopapier']);
+  assert.ok(w.house.ctx.alarm > Date.now());
+  await w.b.tell({ push: null });
+  assert.deepEqual(await w.evening(165), []);
+  await w.a.tell({ remove: w.a.me }); await w.a.tell({ remove: w.b.me }); await w.b.tell({ remove: w.b.me });
+  assert.equal(w.house.ctx.alarm, null);
+  await w.house.alarm();
 });

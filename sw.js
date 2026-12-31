@@ -1,8 +1,8 @@
-const VERSION = 'bonteiler-1798718297';
+const VERSION = 'bonteiler-1798718724';
 // Texterkennung (21 MB): erst beim ersten Foto geladen und über Updates hinweg behalten.
 // Nur erhöhen, wenn sich etwas in vendor/ocr ändert.
 const OCR = 'bonteiler-ocr-1';
-const FILES = ['./', 'index.html', 'style.css', 'app.js', 'core.js', 'pages.js', 'list.js', 'list-data.js', 'stock-data.js', 'eat.js', 'tracker.js', 'sync.js', 'share.js', 'stock.js', 'data.js', 'food.js', 'words.js', 'keyboard.js', 'categories.js', 'parser.js', 'reader.js', 'receipt.js', 'rows.js', 'ocr-worker.js', 'version.js', 'manifest.webmanifest',
+const FILES = ['./', 'index.html', 'style.css', 'app.js', 'core.js', 'pages.js', 'list.js', 'list-data.js', 'stock-data.js', 'use-data.js', 'remind.js', 'eat.js', 'tracker.js', 'sync.js', 'share.js', 'stock.js', 'data.js', 'food.js', 'words.js', 'keyboard.js', 'categories.js', 'parser.js', 'reader.js', 'receipt.js', 'rows.js', 'ocr-worker.js', 'version.js', 'manifest.webmanifest',
   'backup.js', 'vendor/inter.woff2', 'vendor/pdf.min.mjs', 'vendor/pdf.worker.min.mjs', 'icons/vorrat-192.png', 'icons/vorrat-512.png'];
 
 self.addEventListener('install', e => {
@@ -14,6 +14,19 @@ self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(
     keys.filter(k => k.startsWith('bonteiler-') && k !== VERSION && k !== OCR).map(k => caches.delete(k))
   )).then(() => self.clients.claim()));
+});
+
+// Erinnerung vom Server. Die Antwort führt in die App, siehe answered() in remind.js
+self.addEventListener('push', e => {
+  const m = e.data?.json() || { title: 'Etwas wird knapp', body: '', ids: [] };
+  e.waitUntil(self.registration.showNotification(m.title, {
+    body: m.body, tag: 'knapp', icon: 'icons/vorrat-192.png', data: m.ids, lang: 'de',
+    actions: [{ action: 'liste', title: 'Auf die Liste' }, { action: 'genug', title: 'Noch genug' }],
+  }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(clients.openWindow(`./#knapp=${e.action || 'zeigen'}:${(e.notification.data || []).join(',')}`));
 });
 
 self.addEventListener('fetch', e => {
