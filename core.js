@@ -52,7 +52,7 @@ const ICONS = {
   plus: '<path d="M12 6v12M6 12h12"/>',
   check: '<path d="M7 12.5l3.2 3.2L17 9"/>',
   search: '<circle cx="11" cy="11" r="5.5"/><path d="M15.2 15.2L19 19"/>',
-  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/>',
+  sliders: '<path d="M4 8.5h8.7M18.3 8.5H20M4 15.5h1.7M11.3 15.5H20"/><circle cx="15.5" cy="8.5" r="2.6"/><circle cx="8.5" cy="15.5" r="2.6"/>',
   stats: '<path d="M5 19V11M12 19V5M19 19v-5"/>',
   archive: '<path d="M4 5h16v4H4zM5.5 9v10h13V9M10 13h4"/>',
   basket: '<path d="M4 10h16l-1.7 9H5.7zM8 10l3-5.5M16 10l-3-5.5"/>',
@@ -65,7 +65,9 @@ const ICONS = {
   close: '<path d="M8 8l8 8M16 8l-8 8"/>',
   list: '<path d="M10 7h9M10 12h9M10 17h9M4.5 7l1 1 1.8-2M4.5 12l1 1 1.8-2M4.5 17l1 1 1.8-2"/>',
   minus: '<path d="M6 12h12"/>',
-  home: '<path d="M4 11.5L12 4l8 7.5M6 10v9.5h12V10"/>',
+  stock: '<rect x="5" y="4" width="14" height="16" rx="3.2"/><path d="M5 12h14M10.2 8h3.6M10.2 16h3.6"/>',
+  receipt: '<path d="M6 4h12v16l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4L6 20zM9.5 8.5h5M9.5 12.5h5"/>',
+  camera: '<path d="M4 8.5h3.8L9.4 6h5.2l1.6 2.5H20V19H4z"/><circle cx="12" cy="13.4" r="3"/>',
   dots: '<path d="M12 6v.1M12 12v.1M12 18v.1" stroke-width="3"/>',
   // Kategorien
   obst: '<path d="M12 8.5c-1.6-1.6-6-1.6-6 3.7C6 16 8.4 20 10.2 20c.8 0 1.1-.5 1.8-.5s1 .5 1.8.5C15.6 20 18 16 18 12.2c0-5.3-4.4-5.3-6-3.7zM12 8.5c0-2 .8-3.5 2.5-4.5"/>',
@@ -86,12 +88,22 @@ export const icon = (name, size = 20) =>
   `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ''}</svg>`;
 
 /* ---------- Navigation ---------- */
-// Jede Seite ist eine Funktion (el, params) → { title, actions?, back? }. Der Verlauf des
+// Jede Seite ist eine Funktion (el, params) → { title, sub?, actions? }. Der Verlauf des
 // Browsers trägt Seite und Scrollposition, damit Zurück-Geste und -Taste überall stimmen.
-const views = {}, enters = {};
-// enter läuft, wenn die Seite über die Leiste unten geöffnet wird
-export const register = (name, fn, enter) => { views[name] = fn; enters[name] = enter; };
-export let route = { view: 'home', depth: 0 };
+// Ein Bereich der Leiste gibt als plus = { icon, label, fn } die runde Taste daneben mit.
+const views = {}, plus = {};
+export const register = (name, fn, main) => { views[name] = fn; if (main) plus[name] = main; };
+
+// Die drei Bereiche liegen nebeneinander ganz unten im Verlauf (depth 0). Ausgaben, Artikel und
+// Archiv gehören zu den Bons, die Leiste bleibt dort sichtbar.
+const TABS = [['list', 'list', 'Liste'], ['stock', 'stock', 'Vorrat'], ['bons', 'receipt', 'Bons']];
+const TAB_OF = { list: 'list', stock: 'stock', bons: 'bons', stats: 'bons', products: 'bons', archive: 'bons' };
+const TAB_KEY = 'vorrat-tab'; // zuletzt offener Bereich, dort startet die App
+const firstTab = () => {
+  let t; try { t = localStorage.getItem(TAB_KEY); } catch {}
+  return plus[t] ? t : state.bons.length ? 'bons' : 'list';
+};
+export let route = { view: 'list', depth: 0 };
 
 export function go(view, params = {}) {
   history.replaceState({ ...route, y: scrollY }, '');
@@ -104,59 +116,61 @@ export function replaceRoute(params) {
   history.replaceState(route, '');
 }
 
-// Bereiche der Leiste unten. Sie liegen im Verlauf nebeneinander direkt über der Startseite:
-// Zurück führt aus jedem Bereich zum Start, nicht durch alle besuchten Bereiche.
-const TABS = [['home', 'home', 'Start'], ['list', 'list', 'Liste'], ['products', 'basket', 'Artikel'], ['stats', 'stats', 'Ausgaben'], ['archive', 'archive', 'Archiv']];
-const isTab = r => r.depth <= 1 && TABS.some(([v]) => v === r.view);
 let nextTab = null;
-function openTab(view) {
-  if (view === route.view && isTab(route)) { scrollTo(0, 0); return; }
-  if (view === 'home') { history.go(-route.depth); return; }
-  enters[view]?.();
-  if (route.depth === 0) go(view);
-  else if (route.depth === 1) showTab(view);
-  else { nextTab = view; history.go(1 - route.depth); }
+export function openTab(view) {
+  if (route.depth) { nextTab = view; history.go(-route.depth); }
+  else if (view === route.view) scrollTo(0, 0);
+  else showTab(view);
 }
 function showTab(view) {
-  route = { view, depth: 1 };
+  route = { view, depth: 0 };
   history.replaceState(route, '');
+  try { localStorage.setItem(TAB_KEY, view); } catch {}
   render(); scrollTo(0, 0);
 }
-function tabBar() {
+function tabBar(tab) {
   const todo = state.list.filter(x => !x.done).length;
-  const nav = html('<nav id="tabs" aria-label="Bereiche"><div class="in"></div></nav>');
+  const nav = html('<nav id="tabs" aria-label="Bereiche"><div class="pill"></div></nav>');
   for (const [view, ic, label] of TABS) {
-    const n = view === 'list' && route.view !== 'list' ? todo : 0;
-    const b = html(`<button ${view === route.view ? 'aria-current="page"' : ''}>${icon(ic, 22)}<span>${label}</span>${n ? `<i class="badge">${n}</i>` : ''}</button>`);
+    const n = view === 'list' && tab !== 'list' ? todo : 0;
+    const b = html(`<button ${view === tab ? 'aria-current="page"' : ''}>${icon(ic, 21)}<span>${label}</span>${n ? `<i class="badge">${n}</i>` : ''}</button>`);
     b.onclick = () => openTab(view);
     nav.firstElementChild.append(b);
   }
+  const { icon: ic, label, fn } = plus[tab];
+  const main = html(`<button class="plus" aria-label="${label}">${icon(ic, 25)}</button>`);
+  main.onclick = fn;
+  nav.append(main);
   return nav;
 }
 
 export function back() { if (route.depth > 0) history.back(); }
 export function start() {
   history.scrollRestoration = 'manual';
+  route = { view: firstTab(), depth: 0 };
   history.replaceState(route, '');
   addEventListener('popstate', e => {
     closeSheet();
     if (nextTab) { const v = nextTab; nextTab = null; showTab(v); return; }
-    route = e.state?.view ? e.state : { view: 'home', depth: 0 };
+    route = e.state?.view ? e.state : { view: firstTab(), depth: 0 };
     render(); scrollTo(0, route.y || 0);
   });
   render();
 }
 
 export function render() {
-  const el = $('#page');
+  const el = $('#page'), top = route.depth === 0, tab = TAB_OF[route.view];
   el.className = `page-${route.view}`;
   el.innerHTML = '';
   $('#bar')?.remove(); $('#tabs')?.remove();
-  const { title, actions = [] } = views[route.view](el, route);
-  $('#back').classList.toggle('hidden', isTab(route));
-  if (TABS.some(([v]) => v === route.view)) document.body.append(tabBar());
+  const { title, sub = '', actions = [] } = views[route.view](el, route);
+  if (top) actions.push({ icon: 'sliders', label: 'Einstellungen', fn: () => go('settings') });
+  $('header').classList.toggle('top', top);
+  $('#back').classList.toggle('hidden', top);
+  if (tab) document.body.append(tabBar(tab));
   $('#title').textContent = title;
-  document.title = route.view === 'home' ? 'Bonteiler' : `${title} · Bonteiler`;
+  $('#sub').textContent = sub;
+  document.title = title === 'Vorrat' ? title : `${title} · Vorrat`;
   $('#actions').replaceChildren(...actions.map(a => {
     const b = document.createElement('button');
     b.className = 'round'; b.innerHTML = icon(a.icon); b.dataset.tip = a.label;
@@ -239,6 +253,20 @@ export function filterSearch(placeholder, values, fields, draw) {
   return el;
 }
 
+// Kategorie zum Zuklappen. Welche zu sind, merkt sich dieses Gerät.
+const SHUT_KEY = 'vorrat-zu';
+const shut = new Set();
+try { JSON.parse(localStorage.getItem(SHUT_KEY))?.forEach(k => shut.add(k)); } catch {}
+export function group(key, ic, name, rows) {
+  const d = html(`<details class="group" ${shut.has(key) ? '' : 'open'}><summary>${icon(ic, 20)}<b>${esc(name)}</b><small>${rows.length}</small><i class="chev"></i></summary><ul class="rows"></ul></details>`);
+  $('ul', d).append(...rows);
+  $('summary', d).onclick = () => {
+    if (d.open) shut.add(key); else shut.delete(key);
+    try { localStorage.setItem(SHUT_KEY, JSON.stringify([...shut])); } catch {}
+  };
+  return d;
+}
+
 export function closeSheet() { $('#sheet')?.close(); }
 // Auswahl, die von unten hereinkommt; ein Tipp daneben schließt sie
 export function openSheet(label, inner) {
@@ -249,6 +277,16 @@ export function openSheet(label, inner) {
     const r = d.getBoundingClientRect();
     if (e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) d.close();
   });
+  // Griff oben: antippen oder nach unten ziehen schließt
+  const grip = html('<button type="button" class="grip" aria-label="Schließen"></button>');
+  let y0 = null;
+  const pulled = e => Math.max(0, e.clientY - y0);
+  grip.onpointerdown = e => { y0 = e.clientY; grip.setPointerCapture(e.pointerId); };
+  grip.onpointermove = e => { if (y0 !== null) d.style.translate = `0 ${pulled(e)}px`; };
+  grip.onpointerup = e => { const n = pulled(e); y0 = null; d.style.translate = ''; if (n < 6 || n > 70) d.close(); };
+  grip.onpointercancel = () => { y0 = null; d.style.translate = ''; };
+  grip.onclick = e => { if (!e.detail) d.close(); }; // Tastatur
+  d.append(grip);
   d.onclose = () => d.remove();
   d.showModal();
   return d;
@@ -277,7 +315,7 @@ export function toast(msg, action) {
   toastTimer = setTimeout(() => t.classList.add('hidden'), action ? 5000 : 2500);
 }
 
-// Bon-Zeile (Startseite und Archiv): Haken = abgerechnet
+// Bon-Zeile (Bons und Archiv): Haken = abgerechnet
 export function bonRow(b, { hits = [] } = {}) {
   const li = html(`<li class="bon ${b.settled ? 'settled' : ''}">
     <button class="check" aria-label="Abgerechnet" aria-pressed="${!!b.settled}"><span>${icon('check', 24)}</span></button>

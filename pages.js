@@ -27,7 +27,7 @@ register('archive', el => {
   ], draw), list);
   draw();
   return { title: 'Archiv' };
-}, () => Object.assign(A, { q: '', status: 'all', shop: '', range: '' }));
+});
 
 function drawArchive(el) {
   const q = norm(A.q.trim()), t = today();
@@ -52,8 +52,8 @@ function drawArchive(el) {
   for (const [ym, rows] of months) {
     const open = filtered ? true : openMonths.get(ym) ?? first;
     first = false;
-    const d = html(`<details class="card month" ${open ? 'open' : ''}><summary><span class="grow"><b>${monthName(ym)}</b>
-      <small>${plural(rows.length, 'Bon', 'Bons')} · ${euro(rows.reduce((s, f) => s + f.b.total, 0))}</small></span><i class="chev"></i></summary><ul class="rows"></ul></details>`);
+    const d = html(`<details class="group" ${open ? 'open' : ''}><summary><b>${monthName(ym)}</b>
+      <small>${plural(rows.length, 'Bon', 'Bons')} · ${euro(rows.reduce((s, f) => s + f.b.total, 0))}</small><i class="chev"></i></summary><ul class="rows"></ul></details>`);
     $('ul', d).append(...rows.map(f => bonRow(f.b, { hits: f.hits })));
     $('summary', d).onclick = () => { if (!filtered) openMonths.set(ym, !d.open); };
     el.append(d);
@@ -92,7 +92,7 @@ function drawProducts(el) {
   el.innerHTML = '';
   if (!all.length) { el.append(empty(state.bons.length ? 'Kein Artikel passt zu dieser Auswahl.' : 'Noch keine Artikel. Füge zuerst einen Bon hinzu.')); return ''; }
   el.append(html(`<p class="count">${plural(all.length, 'Artikel', 'Artikel')} · ${euro(all.reduce((s, p) => s + p.total, 0))}</p>`));
-  const card = html('<ul class="card rows"></ul>');
+  const card = html('<ul class="rows"></ul>');
   card.append(...all.slice(0, P.limit).map(productRow));
   el.append(card);
   if (all.length > P.limit) {
@@ -112,7 +112,7 @@ register('product', (el, r) => {
   const same = p.buys.filter(e => (typeof e.item.qty === 'string') === kg);
   const prices = same.map(e => unitPrice(e.item));
   const per = kg ? 'kg' : 'Stück';
-  el.append(html(`<section class="card pad">
+  el.append(html(`<section class="block">
     <label class="field"><span>Name</span><input type="text" value="${esc(p.name)}" enterkeyhint="done" autocomplete="off"></label>
     <button class="row flat" id="cat"><span class="well">${icon(p.cat, 21)}</span><span class="grow"><small>Kategorie</small><b>${esc(CAT[p.cat].name)}</b></span><i class="chev right"></i></button></section>`));
   const input = $('input', el);
@@ -127,13 +127,13 @@ register('product', (el, r) => {
   };
   $('#cat', el).onclick = () => pickCategory(p.cat, c => { p.keys.forEach(k => { state.cats[k] = c; }); save(); render(); });
 
-  el.append(html(`<section class="card pad"><div class="facts">
+  el.append(html(`<section class="block"><div class="facts">
       <div><small>Preis je ${per}</small><b>${euro(prices[0])}</b></div>
       <div><small>Günstigster</small><b>${euro(Math.min(...prices))}</b></div>
       <div><small>Insgesamt</small><b>${euro(p.total)}</b></div></div>${priceLine(same, per)}</section>`));
 
   el.append(html(`<h2>${plural(p.buys.length, 'Einkauf', 'Einkäufe')}</h2>`));
-  const card = html('<ul class="card rows"></ul>');
+  const card = html('<ul class="rows"></ul>');
   p.buys.forEach(e => {
     const i = e.item, q = typeof i.qty === 'string' ? i.qty : i.qty > 1 ? `${i.qty} Stück` : '';
     const li = html(`<li><button class="row"><span class="grow"><b>${fmtDate(e.date, { day: 'numeric', month: 'long', year: 'numeric' })}</b>
@@ -183,7 +183,7 @@ register('stats', (el, r) => {
   }, 'Zeitraum'));
 
   /* Kopfkarte: Summe, Vergleich, Säulen */
-  const hero = html('<section class="card pad hero"></section>');
+  const hero = html('<section class="hero"></section>');
   if (S.mode !== 'all') {
     const len = S.at.length;
     const nav = html(`<div class="period"><button class="round" aria-label="Zurückblättern">${icon('left')}</button><b>${S.mode === 'month' ? monthName(S.at) : S.at}</b><button class="round" aria-label="Weiterblättern">${icon('right')}</button></div>`);
@@ -199,7 +199,7 @@ register('stats', (el, r) => {
   // nur vergleichen, wenn es für den Zeitraum davor schon von Anfang an Bons gibt
   if (before > 0 && sum > 0 && firstDay.slice(0, 7) <= prev.at.padEnd(7, '-01')) {
     const pct = Math.round((sum / before - 1) * 100), name = S.mode === 'month' ? fmtDate(prev.at + '-01', { month: 'long' }) : prev.at,
-      day = +t.slice(8), than = !prev.running ? name : S.mode === 'month' ? `bis ${day}. ${name}` : `bis ${fmtDate(t, { day: 'numeric', month: 'short' })} ${name}`;
+      day = S.mode === 'month' && Math.min(+t.slice(8), new Date(+prev.at.slice(0, 4), +prev.at.slice(5), 0).getDate()), than = !prev.running ? name : S.mode === 'month' ? `bis ${day}. ${name}` : `bis ${fmtDate(t, { day: 'numeric', month: 'short' })} ${name}`;
     delta = `<span class="tag ${pct < 0 ? 'fall' : pct > 0 ? 'rise' : ''}">${pct ? icon(pct < 0 ? 'down' : 'up', 13) : ''}${pct ? `${Math.abs(pct)} % ${pct < 0 ? 'weniger' : 'mehr'}` : 'Gleich viel'} als ${than}</span>`;
   }
   hero.append(html(`<div class="total"><div class="big">${euro(sum)}</div>${delta}</div>`));
@@ -215,7 +215,7 @@ register('stats', (el, r) => {
       const top = products(list.map(e => ({ ...e, price: val(e) }))).filter(p => p.total > 0).sort(SORTS.total).slice(0, 10);
       if (top.length) {
         el.append(html('<h2>Artikel</h2>'));
-        const ul = html('<ul class="card rows"></ul>');
+        const ul = html('<ul class="rows"></ul>');
         ul.append(...top.map(productRow)); el.append(ul);
       }
     }
@@ -231,7 +231,7 @@ const only = r => ({ ...(r.cat && { cat: r.cat }), ...(r.shop && { shop: r.shop 
 // Mit „many“ stehen nur die fünf größten da, ein Tipp auf die letzte Zeile zeigt alle.
 function ranking(title, rows, sum, label, onPick, many) {
   const max = Math.max(...rows.map(x => x.value), 1), plus = rows.reduce((s, x) => s + Math.max(0, x.value), 0);
-  const ul = html('<ul class="card rows"></ul>');
+  const ul = html('<ul class="rows"></ul>');
   const { top, rest } = topRest(rows, many && !S.allCats ? 5 : rows.length);
   const line = x => {
     const { ic, name } = label(x.id);
