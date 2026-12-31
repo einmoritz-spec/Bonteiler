@@ -1,14 +1,13 @@
-// Vorrat: was zu Hause ist, Minus für „eins ist alle“ und das Artikelblatt
+// Vorrat: was zu Hause ist, Minus für „eins ist alle“, das Artikelblatt und das Einbuchen von Bons
 import { CATEGORIES, CAT, norm, guessCategory } from './categories.js';
-import { isoDay } from './data.js';
-import { changeStock, total, findGood, movesOf, takeOne, takeAll, inPieces, packWord, showStock, showSize, bars, sizeFrom, asChanges } from './stock-data.js';
+import { isoDay, shopOf } from './data.js';
+import { changeStock, total, findGood, movesOf, takeOne, takeAll, inPieces, packWord, showStock, showSize, bars, sizeFrom, asChanges, bookBon, unbook, pastOf, linesOf, nameId } from './stock-data.js';
 import { home, send, sharedStock, newId } from './sync.js';
-import { $, esc, state, save, icon, html, group, register, render, searchField, segmented, toast, openSheet, closeSheet, pickCategory, fmtDate } from './core.js';
+import { $, esc, state, save, catOf, icon, html, group, register, render, searchField, segmented, toast, openSheet, closeSheet, pickCategory, fmtDate } from './core.js';
 import { openAdd, addToList, onList } from './list.js';
 
 const today = () => isoDay(new Date());
-export const loadStock = db => { state.goods = db.goods; state.moves = db.moves; };
-state.goods ||= []; state.moves ||= [];
+export const loadStock = db => { state.goods = db.goods; state.moves = db.moves; state.known = db.known; };
 if (home) loadStock(sharedStock());
 
 // Einziger Weg, den Vorrat zu ändern: verbunden geht jede Änderung einzeln an den Server
@@ -16,6 +15,9 @@ export function change(...changes) {
   if (home) { send(changes); loadStock(sharedStock()); }
   else changes.forEach(c => changeStock(state, c));
   save();
+  // Zu neuen und umbenannten Artikeln gehört, was die alten Bons über sie wissen
+  const named = changes.filter(c => c.t === 'good' && (c.put || c.set?.name || c.join)).map(c => c.join || c.id);
+  if (named.length) tellPast(named);
 }
 const move = m => ({ t: 'move', id: m.id || newId(), put: { ...m.put, day: today() } });
 export const stockChanges = (db = state) => asChanges(db, newId, today());
@@ -35,6 +37,108 @@ export function addToStock(name, qty = 1, cat = '') {
   }
   changes.push(move({ put: { good: g.id, amount: qty, unit: qty > 1 && inPieces(g), kind: 'add' } }));
   change(...changes);
+}
+
+/* ---------- Bons ---------- */
+// Ein Bon wird als Ganzes gebucht. Nochmal einlesen oder korrigieren ersetzt die vorige Meldung.
+export function book(bon) {
+  const { changes, set } = bookBon(state, bon, catOf, newId);
+  Object.assign(bon, set);
+  if (changes.length) change(...changes); else save();
+}
+export const rebook = bon => { if (bon.in && !bon.kept) book(bon); };
+export function takeBack(bon) {
+  const changes = unbook(bon);
+  delete bon.in;
+  change(...changes);
+}
+export const hasGoods = bon => linesOf(bon, catOf).length > 0;
+// Nach Verbinden, Trennen oder Laden steckt das Gebuchte im übernommenen Bestand. Solche Bons
+// buchen nicht mehr um, sonst zählte ihr Inhalt doppelt.
+export const settleBooked = bons => bons.forEach(b => { if (b.in) b.kept = true; });
+
+// Alte Bons gehen einmal als Kaufverlauf an den Server. Ohne Verbindung genügen die Bons selbst.
+function tellPast(ids) {
+  if (!home) return;
+  const since = isoDay(new Date(Date.now() - 365 * 864e5)), only = ids && new Set(ids);
+  const past = pastOf(state, state.bons.filter(b => b.date >= since && (!b.in || b.kept)), catOf).filter(c => !only || only.has(c.put.good));
+  if (past.length) { send(past); loadStock(sharedStock()); save(); }
+}
+export function startPast() {
+  if (!home || state.pastFor === home.house) return;
+  state.pastFor = home.house;
+  tellPast(); save();
+}
+
+// Neue Artikel eines Bons nacheinander zuordnen: Name, Kategorie, Packungsgröße
+export function assign(bon, rename, done) {
+  const all = bon.ask.length, never = [];
+  const next = () => { bon.ask.shift(); save(); closeSheet(); show(); };
+  const finish = () => {
+    render(); done();
+    if (never.length) toast(never.length > 1 ? `${never.length} Artikel ausgeschlossen` : `${never[0].name} ausgeschlossen`, { label: 'Rückgängig', fn: () => {
+      change(...never.map(x => ({ t: 'name', id: x.nid, put: { good: x.good } }))); rebook(bon); render();
+    } });
+  };
+  function show() {
+    const key = bon.ask[0];
+    if (!key) return finish();
+    const nid = nameId(shopOf(bon), key), g = state.goods.find(x => x.id === state.known[nid] && !x.gone), line = linesOf(bon, catOf).find(l => l.key === key);
+    if (!g || !line) return next();
+    const { item } = line, others = Object.keys(bon.in).length - bon.ask.length, at = all - bon.ask.length + 1;
+    let cat = g.cat, size = g.size ? 'own' : 'count', unit = g.unit || 'g';
+    const d = openSheet('Neuer Artikel', `<h2 tabindex="-1" autofocus>${all > 1 ? `${at} von ${all} neuen Artikeln` : 'Neuer Artikel'}</h2>${others ? `<p class="amounts">${others === 1 ? 'Ein weiterer ist' : `${others} weitere sind`} schon im Vorrat</p>` : ''}
+      <div class="from"><b>${esc(item.raw)}${line.grams ? '' : `<span>${line.packs}×</span>`}</b><small>${esc(shopOf(bon))} · ${fmtDate(bon.date, { day: 'numeric', month: 'long' })}</small></div>
+      <form><div class="fields"><label class="field"><span>Name</span><input name="label" required maxlength="80" list="goods" autocomplete="off" value="${esc(g.name)}"></label>
+      <datalist id="goods">${state.goods.filter(x => !x.gone && x !== g).map(x => `<option value="${esc(x.name)}">`).join('')}</datalist>
+      <p class="hint joins"></p>
+      <div class="field own"><span>Kategorie</span><button type="button" class="choose"><b></b><i class="chev right"></i></button></div>
+      <div class="field own size"><span>Eine Packung hat</span><div class="chips"></div><div class="other"><input name="size" inputmode="decimal" autocomplete="off" aria-label="Menge"></div></div></div>
+      <button class="cta">In den Vorrat</button></form>
+      <div class="sheet-actions"><button class="quiet" id="skip">Überspringen</button><button class="quiet" id="never">Nie in den Vorrat</button></div>`);
+    const f = $('form', d).elements, joins = () => { const o = findGood(state, f.label.value); return o && o.id !== g.id ? o : null; };
+    const paint = () => {
+      const o = joins(), now = o && total(state, o);
+      d.classList.toggle('joining', !!o);
+      $('.joins', d).textContent = o ? `Kommt zu „${o.name}“ dazu${now ? `, ${showStock(o, now)} im Vorrat` : ''}` : '';
+      $('.choose b', d).textContent = (CAT[cat] || CAT.sonstiges).name;
+      d.querySelectorAll('.chips button').forEach(b => b.setAttribute('aria-pressed', b.dataset.s === size));
+      if ($('.other', d)) $('.other', d).hidden = size !== 'other';
+    };
+    if (g.unit === 'lose') $('.size', d).remove();
+    else {
+      for (const [v, label] of [g.size && ['own', showSize(g.size, g.unit)], ['other', 'Andere'], ['count', 'Nur zählen']].filter(Boolean)) {
+        const b = html(`<button type="button" data-s="${v}">${label}</button>`);
+        b.onclick = () => { size = v; paint(); if (v === 'other') f.size.focus(); };
+        $('.chips', d).append(b);
+      }
+      $('.other', d).append(segmented([['g', 'g'], ['ml', 'ml'], ['Stück', 'Stück']], unit, v => { unit = v; }, 'Einheit'));
+    }
+    paint(); f.label.oninput = paint;
+    $('.choose', d).onclick = () => pickCategory(cat, c => { cat = c; paint(); });
+    $('#skip', d).onclick = next;
+    $('#never', d).onclick = () => {
+      never.push({ nid, good: g.id, name: g.name });
+      change({ t: 'name', id: nid, put: { good: '' } }); rebook(bon);
+      if (bon.ask[0] === key) next(); else { closeSheet(); show(); }
+    };
+    $('form', d).onsubmit = e => {
+      e.preventDefault();
+      const name = f.label.value.trim(), o = joins();
+      if (!name) return f.label.focus();
+      let pack = {};
+      if (size === 'other' && !o) {
+        const n = parseFloat(f.size.value.replace(',', '.'));
+        if (!(n > 0 && n <= 1e5)) return f.size.focus();
+        pack = { unit, size: n };
+      } else if (size === 'count') pack = { unit: '', size: null };
+      if (name !== item.name) rename(item, o ? o.name : name);
+      if (!o && cat !== g.cat) state.cats[key] = cat;
+      change({ t: 'good', id: g.id, ...(o ? { join: o.id } : { set: { name, cat, ...pack } }) });
+      next();
+    };
+  }
+  show();
 }
 
 /* ---------- Eins ist alle ---------- */
@@ -99,19 +203,26 @@ function lastMove(g) {
 function openGood(id, redraw) {
   const good = () => state.goods.find(g => g.id === id && !g.gone);
   const again = () => { closeSheet(); redraw(); if (good()) openGood(id, redraw); };
-  const set = values => { change({ t: 'good', id, set: values }); again(); };
+  const set = values => {
+    const g = good(), packs = Math.ceil(total(state, g) / (g.size || 1));
+    change({ t: 'good', id, set: values });
+    // „Nur zählen“ kennt kein Gramm mehr: der Rest bleibt als ganze Packungen stehen
+    const lost = values.size === null ? packs - total(state, good()) : 0;
+    if (lost) change(move({ put: { good: id, amount: lost, unit: false, kind: 'count' } }));
+    again();
+  };
   const d = openSheet(good().name, '<div class="sheet-good"></div>'), box = $('.sheet-good', d);
 
   function draw() {
     const g = good(), now = g ? total(state, g) : 0;
     if (!now) { d.close(); return; }
-    const w = packWord(g), pieces = inPieces(g);
-    box.innerHTML = `<h2>${esc(g.name)}</h2><p class="amounts">${showStock(g, now)}${g.size && !pieces ? ` · ${showSize(now, g.unit)}` : ''}</p>${tubes(g, now, 'big')}
-      <button class="cta">${pieces ? 'Eins ist alle' : `${w.ein} ist alle`}</button>
+    const w = packWord(g), pieces = inPieces(g), loose = g.unit === 'lose';
+    box.innerHTML = `<h2>${esc(g.name)}</h2><p class="amounts">${showStock(g, now)}${g.size && !pieces && !loose ? ` · ${showSize(now, g.unit)}` : ''}</p>${tubes(g, now, 'big')}
+      <button class="cta">${loose ? 'Ist alle' : pieces ? 'Eins ist alle' : `${w.ein} ist alle`}</button>
       <div class="stepper"><button class="round" aria-label="Weniger">${icon('minus')}</button><small>Anzahl ändern</small><button class="round" aria-label="Mehr">${icon('plus')}</button></div>
       <ul class="rows facts-list">
         <li><button class="row" data-do="name"><span>Name</span><b>${esc(g.name)}</b><i class="chev right"></i></button></li>
-        <li><button class="row" data-do="size"><span>${w.ein === 'Eine' ? 'Eine' : 'Ein'} ${w.one}</span><b>${g.size ? showSize(g.size, g.unit) : 'nur zählen'}</b><i class="chev right"></i></button></li>
+        <li><button class="row" data-do="size"><span>${loose ? 'Menge' : `${w.ein === 'Eine' ? 'Eine' : 'Ein'} ${w.one}`}</span><b>${loose ? 'nach Gewicht' : g.size ? showSize(g.size, g.unit) : 'nur zählen'}</b><i class="chev right"></i></button></li>
         <li><button class="row" data-do="cat"><span>Kategorie</span><b>${esc((CAT[g.cat] || CAT.sonstiges).name)}</b><i class="chev right"></i></button></li>
         <li class="row"><span>Zuletzt</span><b>${esc(lastMove(g))}</b></li></ul>
       <div class="sheet-actions"><button class="quiet" data-do="list" ${onList(g.name) ? 'disabled' : ''}>${onList(g.name) ? 'Auf der Liste' : 'Auf die Liste'}</button><button class="quiet" data-do="empty">Alles leer</button></div>`;
@@ -121,30 +232,36 @@ function openGood(id, redraw) {
     on('.cta', () => { d.close(); used(g, takeOne(state, g, newId), redraw); });
     on('[data-do=empty]', () => { d.close(); used(g, takeAll(state, g), redraw); });
     const [less, more] = box.querySelectorAll('.stepper .round');
-    const step = n => { change(move({ put: { good: id, amount: n, unit: pieces, kind: 'count' } })); both(); };
+    const step = n => { change(move({ put: { good: id, amount: loose ? n * 100 : n, unit: pieces || loose, kind: 'count' } })); both(); };
     // Weniger geht bis zum letzten Rest, ganz leer macht „alle“
-    less.disabled = now <= (pieces ? 1 : g.size || 1); less.onclick = () => step(-1); more.onclick = () => step(1);
+    less.disabled = now <= (loose ? 100 : pieces ? 1 : g.size || 1); less.onclick = () => step(-1); more.onclick = () => step(1);
     on('[data-do=list]', () => { addToList(g.name); render(); draw(); });
     on('[data-do=cat]', () => { d.close(); pickCategory(g.cat, cat => set({ cat })); });
-    on('[data-do=name]', () => { d.close(); editName(g, name => set({ name })); });
+    on('[data-do=name]', () => { d.close(); editName(g, name => set({ name }), o => { change({ t: 'good', id, join: o.id }); closeSheet(); redraw(); openGood(o.id, redraw); }); });
     on('[data-do=size]', () => { d.close(); editSize(g, set); });
   }
   draw();
 }
 
-function editName(g, done) {
+function editName(g, done, join) {
+  let same = null;
   const d = openSheet('Name ändern', `<h2>Name ändern</h2><form><div class="fields"><label class="field"><span>Name</span><input name="label" required maxlength="80" autocomplete="off" value="${esc(g.name)}"></label></div><p class="wrong" role="alert"></p><button class="cta">Speichern</button></form>`);
   $('form', d).onsubmit = e => {
     e.preventDefault();
     const name = e.target.elements.label.value.trim(), other = findGood(state, name);
     if (!name) return;
-    if (other && other.id !== g.id) { $('.wrong', d).textContent = `„${other.name}“ gibt es schon`; return; }
+    if (other && other.id !== g.id) {
+      if (same === other) return join(other);
+      same = other;
+      $('.wrong', d).textContent = `„${other.name}“ gibt es schon. Beide zusammenlegen?`; $('.cta', d).textContent = 'Zusammenlegen';
+      return;
+    }
     done(name);
   };
 }
 function editSize(g, set) {
-  let unit = g.unit || 'g';
-  const d = openSheet('Packungsgröße', `<h2>Eine Packung hat</h2><form><div class="fields"><label class="field"><span>Menge</span><input name="size" required inputmode="decimal" autocomplete="off" value="${g.size ? String(g.size).replace('.', ',') : ''}"></label></div>
+  let unit = g.unit && g.unit !== 'lose' ? g.unit : 'g';
+  const d = openSheet('Packungsgröße', `<h2>Eine Packung hat</h2><form><div class="fields"><label class="field"><span>Menge</span><input name="size" required inputmode="decimal" autocomplete="off" value="${g.size && g.unit !== 'lose' ? String(g.size).replace('.', ',') : ''}"></label></div>
     <button class="cta">Speichern</button></form><button class="quiet">Nur zählen</button>`);
   $('.fields', d).append(segmented([['g', 'g'], ['ml', 'ml'], ['Stück', 'Stück']], unit, v => { unit = v; }, 'Einheit'));
   $('form', d).onsubmit = e => {

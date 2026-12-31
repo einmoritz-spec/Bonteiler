@@ -259,6 +259,19 @@ main > h2 + .seg { margin-top: 0; }
 .search + div > .group:first-child { margin-top: 12px; }
 .amounts { margin: -12px 0 0; text-align: center; color: var(--muted); font-size: 14px; }
 .sheet-good .stepper { justify-content: space-between; margin: 18px 0 8px; }
+.from { margin: 16px 0 20px; padding: 13px 16px; border-radius: 16px; background: var(--dip); box-shadow: var(--press-sm); overflow-wrap: anywhere; }
+.from b { display: block; font-size: 14.5px; }
+.from b span { margin-left: 10px; }
+.from small { color: var(--muted); font-size: 12.5px; }
+.field .choose { width: 100%; min-height: 50px; padding: 0 16px; border-radius: 16px; display: flex; align-items: center; justify-content: space-between; background: var(--face); box-shadow: var(--raise-sm); font-size: 15.5px; text-align: left; }
+.field .chips [aria-pressed=true] { background: var(--dip); box-shadow: var(--press-sm), inset 0 0 0 1.5px var(--accent); color: var(--accent-ink); }
+.other { display: flex; gap: 12px; align-items: center; margin-top: 14px; }
+.other[hidden], .joins:empty, .joining .own { display: none; }
+.other input { flex: 1; width: 0; }
+.other .seg { flex: 1.6; }
+.from + form input::-webkit-calendar-picker-indicator { display: none !important; }
+#sheet h2:focus { outline: 0; }
+.hint.joins { margin: -6px 4px 0; text-align: left; color: var(--accent-ink); font-weight: 600; }
 .facts-list .row { justify-content: space-between; min-height: 50px; padding: 8px 0 10px; }
 .facts-list span { flex: 1; color: var(--muted); font-size: 14px; }
 .facts-list b { max-width: 60%; text-align: right; overflow-wrap: anywhere; }

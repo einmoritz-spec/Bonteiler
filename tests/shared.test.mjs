@@ -215,3 +215,18 @@ test('Server: ein Haushalt aus der Zeit vor dem Vorrat bekommt die Tabellen nach
   const again = new House(old.ctx, env);
   assert.deepEqual(again.goods(), []);
 });
+test('Server: Bonnamen, Zusammenlegen und ein korrigierter Bon kommen auf beiden Handys gleich an', async () => {
+  const { a, b, open } = await two();
+  const name = (id, good) => ({ n: n(), t: 'name', id: `name-${id}`.padEnd(9, '0'), put: { good: good && `listed-${good}` } });
+  for (const ok of [name('1', 'a'), name('1', ''), { t: 'good', id: 'listed-1', join: 'listed-2' }]) assert.ok(valid(ok));
+  for (const bad of [{ t: 'name', id: 'name-1234' }, { t: 'name', id: 'name-1234', put: { good: 'x', shop: 'y' } }, { t: 'name', id: 'name-1234', put: { good: 5 } }, { t: 'good', id: 'listed-1', join: '' }]) assert.equal(valid(bad), false, JSON.stringify(bad));
+  await a.tell({ changes: [good('s', 'Skyr', { unit: 'g', size: 400 }), good('h', 'SKYR N.'), name('1', 'h'), name('2', ''), move('1', 'h', 2, { kind: 'buy' }), move('2', 's', 1), move('9', 's', 7, { kind: 'past' })] });
+  await a.tell({ changes: [move('1', 'h', 3, { kind: 'buy' }), { n: n(), t: 'good', id: 'listed-h', join: 'listed-s' }] });
+  const now = s => { const g = s.last('stock').at(-1); return [g.id, total({ goods: [g], moves: g.moves }, g), g.moves.some(m => m.kind === 'past')]; };
+  assert.deepEqual(now(a.s), ['listed-s', 1600, false]); assert.deepEqual(now(b.s), now(a.s));
+  assert.deepEqual(b.s.last('names'), { [name('1', '').id]: 'listed-s' });
+  const c = await open(b);
+  assert.deepEqual(c.s.last('names'), { [name('1', '').id]: 'listed-s', [name('2', '').id]: '' });
+  assert.equal(c.s.last('stock').length, 1);
+  assert.deepEqual(b.s.last('gone'), ['listed-h']); // sonst bliebe der aufgegangene Artikel auf dem anderen Handy stehen
+});

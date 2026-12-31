@@ -5,7 +5,7 @@ import { changeStock, total, takeOne, takeAll, showStock, bars, sizeFrom, asChan
 let k = 0;
 const id = () => `row-${String(k++).padStart(6, '0')}`;
 function shelf(...goods) {
-  const db = { goods: [], moves: [] };
+  const db = { goods: [], moves: [], known: {} };
   for (const [name, packs, unit = '', size = null, cat = 'milch'] of goods) {
     const g = id();
     changeStock(db, { t: 'good', id: g, put: { name, cat, unit, size } });

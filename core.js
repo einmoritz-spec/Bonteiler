@@ -2,7 +2,7 @@
 import { CAT, CATEGORIES, guessCategory } from './categories.js';
 
 const KEY = 'bonteiler-v1';
-const EMPTY = () => ({ bons: [], memory: {}, names: {}, cats: {}, list: [], goods: [], moves: [] });
+const EMPTY = () => ({ bons: [], memory: {}, names: {}, cats: {}, list: [], goods: [], moves: [], known: {} });
 
 export const $ = (s, el = document) => el.querySelector(s);
 export const $$ = (s, el = document) => [...el.querySelectorAll(s)];
