@@ -345,3 +345,46 @@ test('Nach einem Jahr: alte Bewegungen werden ein Stand, Bestand und Verbrauch b
   t.mock.timers.setTime(at('2027-06-01')); await house.alarm();
   assert.deepEqual(sum(), before, 'der Stand wandert weiter mit');
 });
+
+/* ---------- Ablauf ---------- */
+// Lebensmittel mit Kauftag, ein Handy mit Benachrichtigungen
+async function pantry(t, goods) {
+  t.mock.timers.enable({ apis: ['Date'], now: at(START) });
+  const w = await two(), sent = [], phone = await receiver();
+  t.mock.method(globalThis, 'fetch', async (url, o) => { sent.push({ url, ...o }); return new PlainResponse(null, { status: 201 }); });
+  await w.a.tell({ changes: goods.flatMap(([name, cat, size], i) => [{ n: n(), t: 'good', id: `thing-${i}00`, put: { name, cat, unit: size ? 'g' : '', size: size || null } },
+    { n: n(), t: 'move', id: `bought-${i}`, put: { good: `thing-${i}00`, amount: 2, kind: 'buy', day: START } }]) });
+  await w.b.tell({ push: phone.to });
+  const house = [...w.env.HOUSE.all.values()][0];
+  return { ...w, evening: async d => { t.mock.timers.setTime(at(plusDays(START, d), '16:30')); sent.length = 0; await house.alarm(); return Promise.all(sent.map(x => phone.open(x.body))); } };
+}
+test('Ablauf: eine Nachricht am Tag, je Packung einmal, angebrochen noch einmal', async t => {
+  const w = await pantry(t, [['Skyr', 'milch', 400], ['Himbeeren', 'obst'], ['Reis', 'vorrat', 500]]);
+  assert.deepEqual(await w.evening(1), []);
+  assert.deepEqual(await w.evening(2), [{ title: 'Himbeeren bald aufbrauchen', body: 'Liegt seit 2 Tagen.', ids: [], view: 'stock' }]);
+  assert.deepEqual(await w.evening(3), []);
+  await w.a.tell({ changes: [{ n: n(), t: 'move', id: 'eaten-0001', put: { good: 'thing-000', amount: -300, unit: true, kind: 'eat', day: plusDays(START, 3) } }] });
+  assert.deepEqual((await w.evening(8)).map(m => [m.title, m.body]), [['Skyr bald aufbrauchen', 'Offen, etwa bis Donnerstag.']]);
+  assert.deepEqual(await w.evening(9), []);
+});
+test('Ablauf: eigene Tage werden geprüft, gespeichert und gehen an beide', async t => {
+  for (const ok of [0, 30, null]) assert.ok(valid({ t: 'good', id: 'listed-1', set: { keep: ok } }));
+  for (const bad of [-1, 1.5, '7', 9999]) assert.ok(!valid({ t: 'good', id: 'listed-1', set: { keep: bad } }));
+  assert.ok(!valid({ t: 'good', id: 'listed-1', set: { open: 0 } }));
+  const w = await pantry(t, [['Skyr', 'milch', 400]]);
+  await w.a.tell({ changes: [{ n: n(), t: 'good', id: 'thing-000', set: { keep: 30, open: 4 } }] });
+  await w.a.tell({ changes: [{ n: n(), t: 'good', id: 'thing-000', set: { name: 'Skyr natur' } }] });
+  const g = (await w.open(w.b)).s.last('stock')[0];
+  assert.deepEqual([g.name, g.keep, g.open], ['Skyr natur', 30, 4]);
+  assert.deepEqual(await w.evening(10), []);
+  await w.a.tell({ changes: [{ n: n(), t: 'good', id: 'thing-000', set: { keep: null, open: null } }] });
+  assert.equal(w.b.s.last('stock')[0].keep, null);
+});
+test('Ablauf: Kauftage kommen auch an, wenn nur die letzten Bewegungen mitgehen', async t => {
+  const { due } = await import('../keep-data.js');
+  const w = await pantry(t, [['Skyr', 'milch', 400]]);
+  await w.a.tell({ changes: Array.from({ length: 8 }, (_, i) => ({ n: n(), t: 'move', id: `eaten-${i}000`, put: { good: 'thing-000', amount: -50, unit: true, kind: 'eat', day: plusDays(START, i ? 3 : 1) } })) });
+  const g = w.b.s.last('stock')[0];
+  assert.equal(g.moves.length, 6);
+  assert.deepEqual(due({ moves: g.moves }, g, plusDays(START, 3)).day, plusDays(START, 14));
+});

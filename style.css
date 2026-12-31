@@ -465,6 +465,8 @@ body:has(main.pair) #actions { pointer-events: auto; }
 /* ---------- Erinnern ---------- */
 .remind.low { gap: 4px; margin: 4px 0 20px; padding: 0 2px 0 16px; }
 .remind.low.still { margin-top: 16px; padding-right: 14px; }
+.soon + .rows { margin-bottom: 28px; }
+.hint.keep { margin: -8px 0 22px; }
 .remind.low .row { gap: 12px; }
 .remind.low small { text-wrap: balance; }
 .remind.low .soft { padding: 0 14px; }

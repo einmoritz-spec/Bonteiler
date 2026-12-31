@@ -1,6 +1,7 @@
 // Rechenregeln des Vorrats, ohne Oberfläche. App und Server nutzen dieselben Funktionen.
 // Der Vorrat ist ein Kontoauszug: jede Bewegung eine Zeile, der Bestand ist die Summe.
 //   Artikel   { id, name, cat, unit, size, nr, start }   unit 'g' | 'ml' | 'Stück' und size = Inhalt einer Packung, size null = nur zählen
+//             keep, open = Haltbarkeit in Tagen, siehe keep-data.js
 //             unit 'lose' = nach Gewicht gekauft, gerechnet in g, size = ein üblicher Einkauf
 //   Bewegung  { id, good, amount, unit, kind, day, by, nr }   unit true = in g, ml oder Stück, sonst in Packungen
 //   Bonname   known[Nummer aus Laden und Bonname] = Artikel, '' = nie in den Vorrat
@@ -115,22 +116,15 @@ export function takeAll(db, g, kind = 'empty') {
   const now = total(db, g);
   return now ? { id: sameId(g.id, lastId(db, g), 'all'), put: { good: g.id, amount: -now, unit: !!g.size, kind } } : null;
 }
-// Alles als neue Änderungen, für Koppeln und Laden einer Sicherung
+// Alles als neue Änderungen, für Koppeln und Laden einer Sicherung. day(g) = seit wann es da ist
 export function asChanges(db, newId, day) {
   const ids = new Map([['', '']]), names = Object.entries(db.known || {});
   return db.goods.filter(g => !g.gone).flatMap(g => {
     const id = newId(), now = total(db, g);
     ids.set(g.id, id);
-    const good = { t: 'good', id, put: { name: g.name, cat: g.cat, unit: g.unit || '', size: g.size || null } };
-    return now ? [good, { t: 'move', id: newId(), put: { good: id, amount: now, unit: !!g.size, kind: 'level', day } }] : [good];
+    const good = { t: 'good', id, put: { name: g.name, cat: g.cat, unit: g.unit || '', size: g.size || null, ...(g.keep != null && { keep: g.keep }), ...(g.open != null && { open: g.open }) } };
+    return now ? [good, { t: 'move', id: newId(), put: { good: id, amount: now, unit: !!g.size, kind: 'level', day: day(g) } }] : [good];
   }).concat(names.filter(([, g]) => ids.has(g)).map(([id, g]) => ({ t: 'name', id, put: { good: ids.get(g) } })));
-}
-
-// „Noch da?“: Frisches, das sich 10 Tage nicht bewegt hat, das Älteste zuerst
-const FRESH = ['obst', 'brot', 'milch', 'fleisch'];
-export function unsure(db, today) {
-  const old = db.goods.filter(g => !g.gone && FRESH.includes(g.cat) && total(db, g)).map(g => ({ g, day: movesOf(db, g).map(m => m.day || '').sort().at(-1) }));
-  return old.filter(x => x.day && Date.parse(today) - Date.parse(x.day) >= 10 * 864e5).sort((a, b) => a.day.localeCompare(b.day))[0]?.g || null;
 }
 
 /* ---------- Bons ---------- */

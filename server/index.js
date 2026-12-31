@@ -4,6 +4,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { change, keyOf, target, visible } from '../list-data.js';
 import { changeStock, movesOf, stableId, step, total, KINDS } from '../stock-data.js';
 import { daysLeft, lastsText, learn, low, plusDays, runsDown, tick } from '../use-data.js';
+import { dueText, heldBefore, soon } from '../keep-data.js';
 import { newKeys, push, validPush } from './push.js';
 
 const MIN = 60e3, DAY = 24 * 60 * MIN;
@@ -35,6 +36,8 @@ const GOOD = {
   cat: v => typeof v === 'string' && /^[a-z]{2,20}$/.test(v),
   unit: v => ['', 'g', 'ml', 'Stück', 'lose'].includes(v),
   size: v => v === null || (typeof v === 'number' && v > 0 && v <= 1e5),
+  keep: v => isDays(v, 0),
+  open: v => isDays(v, 1),
 };
 const MOVE = {
   good: v => isId(v),
@@ -43,6 +46,7 @@ const MOVE = {
   kind: v => KINDS.includes(v),
   day: v => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v),
 };
+const isDays = (v, min) => v === null || (Number.isInteger(v) && v >= min && v <= 3650);
 const isId = v => typeof v === 'string' && /^[\w-]{8,40}$/.test(v);
 const only = (o, keys, rule = FIELDS) => isObj(o) && Object.keys(o).length > 0 && Object.keys(o).every(k => keys.includes(k) && rule[k](o[k]));
 const all = (o, rule, need) => only(o, Object.keys(rule), rule) && need.every(k => k in o);
@@ -64,6 +68,27 @@ function person(b) {
 }
 class Fail extends Error { constructor(status, message) { super(message); this.status = status; } }
 
+/* ---------- Texte der Benachrichtigung ---------- */
+const several = names => names.length === 1 ? names[0] : names.length === 2 ? names.join(' und ') : `${names[0]} und ${names.length - 1} weitere`;
+function lowMessage(news) {
+  const [a] = news, n = news.length;
+  return {
+    title: `${several(news.map(x => x.name))} ${n === 1 ? 'wird' : 'werden'} knapp`,
+    body: `${n > 1 ? '' : a.left ? `Reicht ${a.days < 0.5 ? '' : 'noch '}${lastsText(a.days)}. ` : 'Müsste bald leer sein. '}Auf die Liste setzen?`,
+    ids: news.slice(0, 20).map(x => x.id),
+  };
+}
+// Läuft etwas ab, führt die Nachricht in den Vorrat (view). Was knapp wird, steht mit darin.
+function bestMessage(best, news, day) {
+  const text = dueText(best[0], day);
+  return {
+    title: `${several(best.map(x => x.g.name))} bald aufbrauchen`,
+    body: (best.length === 1 ? `${text[0].toUpperCase()}${text.slice(1)}.` : `${best.slice(0, 3).map(x => `${x.g.name}: ${dueText(x, day)}`).join(' · ')}${best.length > 3 ? ' …' : '.'}`)
+      + (news.length ? ` Knapp: ${news.slice(0, 3).map(x => x.name).join(', ')}.` : ''),
+    ids: news.slice(0, 20).map(x => x.id), view: 'stock',
+  };
+}
+
 /* ---------- Haushalt ---------- */
 export class House extends DurableObject {
   constructor(ctx, env) {
@@ -81,6 +106,7 @@ export class House extends DurableObject {
       CREATE TABLE IF NOT EXISTS moves (id TEXT PRIMARY KEY, good TEXT, amount REAL, unit INTEGER, kind TEXT, day TEXT, by TEXT, nr INTEGER, gone INTEGER);
       CREATE TABLE IF NOT EXISTS names (id TEXT PRIMARY KEY, good TEXT);
       CREATE TABLE IF NOT EXISTS push (device TEXT PRIMARY KEY, endpoint TEXT, p256dh TEXT, auth TEXT);
+      CREATE TABLE IF NOT EXISTS life (good TEXT PRIMARY KEY, keep INTEGER, open INTEGER);
       CREATE TABLE IF NOT EXISTS told (good TEXT PRIMARY KEY, day TEXT);
       CREATE INDEX IF NOT EXISTS moves_good ON moves (good, nr);
       CREATE INDEX IF NOT EXISTS moves_nr ON moves (nr);`);
@@ -199,17 +225,20 @@ export class House extends DurableObject {
       moves: c.t === 'move' ? this.moves('id = ? OR nr = (SELECT MAX(nr) FROM moves)', c.id) : c.join ? this.moves('good = ?', target(goods, c.id)?.id || '') : [],
     };
     const done = changeStock(db, c, letter);
-    for (const g of done.goods) this.sql.exec('INSERT OR REPLACE INTO goods VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      g.id, g.name, g.cat, g.unit, g.size, g.nr, g.gone ? 1 : 0, g.into || null);
+    for (const g of done.goods) {
+      this.sql.exec('INSERT OR REPLACE INTO goods VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        g.id, g.name, g.cat, g.unit, g.size, g.nr, g.gone ? 1 : 0, g.into || null);
+      if ('keep' in g || 'open' in g) this.sql.exec('INSERT OR REPLACE INTO life VALUES (?, ?, ?)', g.id, g.keep ?? null, g.open ?? null);
+    }
     for (const m of done.moves) this.sql.exec('INSERT OR REPLACE INTO moves VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
       m.id, m.good, m.amount, +m.unit, m.kind, m.day || '', m.by, m.nr, m.gone ? 1 : 0);
     for (const id of done.names) this.sql.exec('INSERT OR REPLACE INTO names VALUES (?, ?)', id, names[id] = db.known[id]);
     return done.goods.map(g => g.id);
   }
-  // Ein Artikel mit seinen letzten Bewegungen, dem Bestand davor und dem gelernten Verbrauch
+  // Ein Artikel mit seinen letzten Bewegungen, dem Bestand davor (samt Kauftagen) und dem gelernten Verbrauch
   shelf(g) {
     const all = this.moves('good = ? AND gone = 0', g.id), moves = movesOf({ moves: all }, g), cut = Math.max(0, moves.length - TAIL);
-    return { ...g, use: learn(all, g, today()), start: moves.slice(0, cut).reduce((t, m) => step(t, m, g), 0), moves: moves.slice(cut) };
+    return { ...g, use: learn(all, g, today()), start: moves.slice(0, cut).reduce((t, m) => step(t, m, g), 0), ...(cut && heldBefore({ moves: moves.slice(0, cut) }, g)), moves: moves.slice(cut) };
   }
 
   /* Erinnern */
@@ -237,20 +266,19 @@ export class House extends DurableObject {
     if (changed.length) this.tell(() => ({ stock: changed.map(g => this.shelf(g)) }));
     const to = this.sql.exec('SELECT * FROM push').toArray();
     if (!to.length) return;
-    const day = today(), listed = new Set(visible(this.rows()).filter(x => !x.done).map(x => keyOf(x.name))), news = [];
-    for (const g of this.goods().filter(g => !g.gone && runsDown(g) && !listed.has(keyOf(g.name)))) {
+    const day = today(), listed = new Set(visible(this.rows()).filter(x => !x.done).map(x => keyOf(x.name))), news = [], shelf = { goods: [], moves: [] };
+    for (const g of this.goods().filter(g => !g.gone)) {
       const { moves, ...good } = this.shelf(g), db = { moves };
+      if (!runsDown(g)) { shelf.goods.push(good); shelf.moves.push(...moves); continue; }
+      if (listed.has(keyOf(g.name))) continue;
       const [told] = this.sql.exec("SELECT day FROM told WHERE good = ? AND day > (SELECT COALESCE(MAX(day), '') FROM moves WHERE good = ? AND gone = 0 AND kind IN ('buy', 'add', 'enough'))", g.id, g.id).toArray();
       if (!told && low(db, good, day)) news.push({ id: g.id, name: g.name, days: daysLeft(db, good), left: total(db, good) });
     }
-    if (!news.length) return;
     news.sort((a, b) => a.days - b.days);
-    const [a, b] = news, n = news.length;
-    const message = {
-      title: n === 1 ? `${a.name} wird knapp` : n === 2 ? `${a.name} und ${b.name} werden knapp` : `${a.name} und ${n - 1} weitere werden knapp`,
-      body: `${n > 1 ? '' : a.left ? `Reicht ${a.days < 0.5 ? '' : 'noch '}${lastsText(a.days)}. ` : 'Müsste bald leer sein. '}Auf die Liste setzen?`,
-      ids: news.slice(0, 20).map(x => x.id),
-    };
+    // Ablauf: einmal je Packung, erkennbar am Tag, bis zu dem sie hält
+    const best = soon(shelf, day).filter(x => !this.sql.exec('SELECT 1 FROM told WHERE good = ? AND day = ?', `ablauf-${x.g.id}`, x.day).toArray().length);
+    if (!news.length && !best.length) return;
+    const message = best.length ? bestMessage(best, news, day) : lowMessage(news);
     const keys = await this.env.DOOR.getByName('door').keys();
     const sent = await Promise.all(to.map(async p => {
       try {
@@ -258,7 +286,9 @@ export class House extends DurableObject {
         return true;
       } catch (e) { console.error(e); return false; }
     }));
-    if (sent.some(Boolean)) for (const x of news) this.sql.exec('INSERT OR REPLACE INTO told VALUES (?, ?)', x.id, day);
+    if (!sent.some(Boolean)) return;
+    for (const x of news) this.sql.exec('INSERT OR REPLACE INTO told VALUES (?, ?)', x.id, day);
+    for (const x of best) this.sql.exec('INSERT OR REPLACE INTO told VALUES (?, ?)', `ablauf-${x.g.id}`, x.day);
   }
 
   async code(ws, house) {
@@ -286,8 +316,8 @@ export class House extends DurableObject {
       ({ ...r, done: !!done, ...(gone && { gone: true }), ...(into_id && { into: into_id }) }));
   }
   goods() {
-    return this.sql.exec('SELECT * FROM goods ORDER BY nr').toArray().map(({ into_id, gone, ...g }) =>
-      ({ ...g, start: 0, ...(gone && { gone: true }), ...(into_id && { into: into_id }) }));
+    return this.sql.exec('SELECT goods.*, life.keep, life.open FROM goods LEFT JOIN life ON life.good = goods.id ORDER BY nr').toArray().map(({ into_id, gone, keep, open, ...g }) =>
+      ({ ...g, start: 0, ...(keep !== null && { keep }), ...(open !== null && { open }), ...(gone && { gone: true }), ...(into_id && { into: into_id }) }));
   }
   names() { return Object.fromEntries(this.sql.exec('SELECT * FROM names').toArray().map(r => [r.id, r.good])); }
   moves(where, id) {

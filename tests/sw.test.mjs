@@ -14,6 +14,7 @@ function boot(keys) {
     caches: { keys: async () => keys, delete: async k => { deleted.push(k); } }, URL, location: {},
   });
   vm.runInContext(source + '\nself.info = { VERSION, OCR, FILES };', ctx);
+  on.ctx = ctx;
   return { on, deleted, info: ctx.self.info };
 }
 
@@ -34,4 +35,15 @@ test('Aufräumen löscht nur alte eigene Speicher, nicht die des Trainingsplans'
   const { on, deleted } = boot(['bonteiler-1', VERSION, OCR, 'share-inbox', 'trainingsplan-cache-abc', 'trainingsplan-fonts-v1']);
   let done; on.activate({ waitUntil: p => { done = p; } }); await done;
   assert.deepEqual(deleted, ['bonteiler-1']);
+});
+
+test('Benachrichtigung: Knappes bietet die Liste an, Ablaufendes führt in den Vorrat', async () => {
+  const { on } = boot([]), shown = [], opened = [];
+  const ctx = on.ctx; ctx.self.registration = { showNotification: (title, o) => shown.push(o) }; ctx.clients = { openWindow: u => opened.push(u) };
+  for (const m of [{ title: 'a', body: '', ids: ['x1', 'x2'] }, { title: 'b', body: '', ids: ['x1'], view: 'stock' }]) {
+    on.push({ data: { json: () => m }, waitUntil() {} });
+    on.notificationclick({ action: '', notification: { close() {}, data: shown.at(-1).data }, waitUntil() {} });
+  }
+  assert.deepEqual(shown.map(o => o.actions.length), [2, 0]);
+  assert.deepEqual(opened, ['./#knapp=zeigen:x1,x2', './#ablauf']);
 });

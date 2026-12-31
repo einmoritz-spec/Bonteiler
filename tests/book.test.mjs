@@ -126,7 +126,7 @@ test('Beim Verbinden gehen die Bonnamen mit', () => {
   const a = fresh(), b = fresh();
   book(a, bon([item('VEG.HACK'), item('Kaugummi')]));
   changeStock(a, { t: 'name', id: nameId('REWE', 'KAUGUMMI'), put: { good: '' } });
-  run(b, asChanges(a, id, '2026-12-31'));
+  run(b, asChanges(a, id, () => '2026-12-31'));
   assert.equal(b.known[nameId('REWE', 'VEGHACK')], findGood(b, 'VEG.HACK').id);
   assert.equal(b.known[nameId('REWE', 'KAUGUMMI')], '');
 });
