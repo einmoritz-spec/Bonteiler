@@ -137,19 +137,20 @@ function ask(code, { good, facts, failed }) {
       $('.wrong', d).textContent = `Eine Packung hat ${showSize(pack().size, pack().unit)}.`;
       el.rest.focus(); el.rest.select(); return;
     }
-    const last = enter(code, { to, name: to ? '' : typed(), scanned: facts && name, cat: cat || 'sonstiges', unit: size ? unit : '', size, found: f, n, fill: +fill, rest: left });
+    const last = enter(code, { to, name: to ? '' : typed(), scanned: facts && name, cat: cat || 'sonstiges', unit: size ? unit : '', size, portion: size && unit === f.unit && f.portion < size ? f.portion : undefined, found: f, n, fill: +fill, rest: left });
     d.close(); render(); openScan(last);
   };
 }
 
-function enter(code, { to, name, scanned, cat, unit, size, found, n, fill, rest }) {
-  const changes = [], g = to ? { ...to } : { id: newId(), name, unit, size };
-  if (!to) changes.push({ t: 'good', id: g.id, put: { name, cat, unit, size } });
+function enter(code, { to, name, scanned, cat, unit, size, portion, found, n, fill, rest }) {
+  const changes = [], g = to ? { ...to } : { id: newId(), name, unit, size, ...(portion && { portion }) };
+  if (!to) changes.push({ t: 'good', id: g.id, put: { name, cat, unit, size, ...(portion && { portion }) } });
   else {
     // Der Scan weiß mehr als der Bon: aus „Jasminreis (Bio)“ wird „Jasminreis (REWE Bio)“
     const a = split(to.name), b = split(scanned || ''), set = {
       ...(b.brand && a.what === b.what && ['', 'Bio'].includes(a.brand) && { name: scanned }),
       ...(!to.size && found.size && { size: found.size, unit: found.unit }),
+      ...(!to.portion && found.portion && (to.size ? to.unit === found.unit && found.portion < to.size : true) && { portion: found.portion }),
     };
     if (Object.keys(set).length) changes.push({ t: 'good', id: g.id, set });
     Object.assign(g, set);

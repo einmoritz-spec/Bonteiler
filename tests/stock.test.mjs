@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { changeStock, total, takeOne, takeAll, showStock, bars, sizeFrom, asChanges, findGood, movesOf, removeGood, lastPack, filled, restMove } from '../stock-data.js';
+import { changeStock, total, takeOne, takeAll, showStock, bars, sizeFrom, asChanges, findGood, movesOf, removeGood, lastPack, filled, restMove, takePortion } from '../stock-data.js';
 
 let k = 0;
 const id = () => `row-${String(k++).padStart(6, '0')}`;
@@ -149,4 +149,25 @@ test('Scannen: letzte Packung als Bruchteil oder genau', () => {
   assert.deepEqual(filled(g, 3, 1, 15), { amount: 195, unit: true });
   assert.deepEqual(filled({ unit: 'Stück', size: 20 }, 2, 0.5), { amount: 30, unit: true });
   assert.deepEqual(filled({ unit: '', size: null }, 2, 0.5, 15), { amount: 1.5, unit: false }, 'ohne Packungsgröße zählt der Bruchteil');
+});
+
+test('Minus mit Portionsgröße nimmt eine Portion, ohne bleibt es bei der Packung', () => {
+  const db = shelf(['Chunky Flavour', 1, 'g', 90, 'sonstiges'], ['Skyr', 2, 'g', 400], ['Eier', 1, 'Stück', 10]), [chunky, skyr, eier] = db.goods;
+  changeStock(db, { t: 'good', id: chunky.id, set: { portion: 3 } });
+  const tap = g => { const c = takePortion(db, g, id); changeStock(db, { t: 'move', ...c }); return c; };
+  const c = tap(chunky); assert.equal(total(db, chunky), 87);
+  changeStock(db, { t: 'move', id: c.id, drop: true }); assert.equal(total(db, chunky), 90, 'Rückgängig');
+  tap(chunky); tap(chunky); assert.equal(total(db, chunky), 84, 'zwei Portionen sind zwei');
+  move(db, chunky, -82, true); tap(chunky); assert.equal(total(db, chunky), 0, 'der Rest ist weniger als eine Portion');
+  assert.equal(takePortion(db, chunky, id), null);
+  tap(skyr); assert.equal(total(db, skyr), 400);
+  tap(eier); assert.equal(total(db, eier), 9);
+  changeStock(db, { t: 'good', id: skyr.id, set: { portion: 400 } }); tap(skyr); assert.equal(total(db, skyr), 0);
+});
+test('Portionsgröße kommt beim Koppeln und Zusammenlegen mit', () => {
+  const db = shelf(['Chunky', 1, 'g', 90], ['Flavour', 1, 'g', 90], ['Löslich', 1, 'ml', 90]), [a, b, c] = db.goods;
+  changeStock(db, { t: 'good', id: a.id, set: { portion: 3 } });
+  assert.equal(asChanges(db, id, () => '2026-12-31')[0].put.portion, 3);
+  changeStock(db, { t: 'good', id: a.id, join: b.id }); assert.equal(b.portion, 3);
+  changeStock(db, { t: 'good', id: b.id, join: c.id }); assert.equal(c.portion, undefined, 'andere Einheit');
 });

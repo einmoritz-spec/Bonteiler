@@ -1,7 +1,7 @@
 // Vorrat: was zu Hause ist, Minus für „eins ist alle“, das Artikelblatt und das Einbuchen von Bons
 import { CATEGORIES, CAT, norm, guessCategory } from './categories.js';
 import { isoDay, productId, shopOf } from './data.js';
-import { changeStock, total, findGood, movesOf, takeOne, takeAll, removeGood, inPieces, lastPack, restMove, packWord, showStock, showSize, bars, sizeFrom, asChanges, bookBon, unbook, pastOf, linesOf, nameId } from './stock-data.js';
+import { changeStock, total, findGood, movesOf, takeOne, takePortion, portionOf, takeAll, removeGood, inPieces, lastPack, restMove, packWord, showStock, showSize, bars, sizeFrom, asChanges, bookBon, unbook, pastOf, linesOf, nameId } from './stock-data.js';
 import { daysLeft, lastsText, learn, plusDays, runsDown, tick } from './use-data.js';
 import { byText, due, dueText, held, lifeOf, soon, unsure } from './keep-data.js';
 import { home, send, sharedStock, newId } from './sync.js';
@@ -236,7 +236,7 @@ function used(g, m, after = () => {}) {
   after();
   const now = total(state, g);
   const undo = { label: 'Rückgängig', fn: () => { change({ t: 'move', id: m.id, drop: true }); after(); } };
-  if (now) toast(`Noch ${showStock(g, now)}`, undo);
+  if (now) toast(`Noch ${stockText(g, now)}`, undo);
   else toast(`${g.name} ist alle`, ...(onList(g.name) ? [] : [{ label: 'Auf die Liste', fn: () => { addToList(g.name); after(); render(); toast(`${g.name} steht auf der Liste`); } }]), undo);
 }
 
@@ -297,9 +297,9 @@ register('stock', (el, _, setSub) => {
   }
   function row({ g, now }, text = stockText(g, now)) {
     const li = html(`<li class="bon good"><button class="bon-main"><span class="grow"><b>${nameHtml(g.name)}</b><small>${esc(text)}</small></span>${tubes(g, now)}</button>
-      <button class="round" aria-label="${esc(g.name)}: eins ist alle">${icon('minus')}</button></li>`);
+      <button class="round" aria-label="${esc(g.name)}: ${portionOf(g) ? `${showSize(portionOf(g), g.unit)} nehmen` : 'eins ist alle'}">${icon('minus')}</button></li>`);
     $('.bon-main', li).onclick = () => openGood(g.id, redraw);
-    $('.round', li).onclick = () => used(g, takeOne(state, g, newId), redraw);
+    $('.round', li).onclick = () => used(g, takePortion(state, g, newId), redraw);
     return pickable(li, 'stock', g.id);
   }
   draw();
@@ -321,6 +321,7 @@ function lastMove(g) {
   const when = m.day === today() ? 'heute' : m.day ? fmtDate(m.day, { day: 'numeric', month: 'short' }) : '';
   if (!m.amount) return `noch da, ${when}`;
   const n = Math.abs(m.amount).toLocaleString('de-DE', { maximumFractionDigits: 2 });
+  if (m.kind === 'out' && m.unit && -m.amount === portionOf(g)) return `${showSize(-m.amount, g.unit)} genommen${when ? `, ${when}` : ''}`;
   const what = m.kind === 'empty' ? '' : `${m.kind === 'count' ? (m.amount < 0 ? '−' : '+') : ''}${m.unit ? showSize(Math.abs(m.amount), g.unit) : n} `;
   return `${what}${DID[m.kind]}${when ? `, ${when}` : ''}`;
 }
@@ -341,15 +342,16 @@ function openGood(id, redraw) {
   function draw() {
     const g = good(), now = g ? total(state, g) : 0;
     if (!now) { d.close(); return; }
-    const w = packWord(g), pieces = inPieces(g), loose = g.unit === 'lose';
+    const w = packWord(g), pieces = inPieces(g), loose = g.unit === 'lose', portion = portionOf(g);
     box.innerHTML = `<h2>${nameHtml(g.name)}</h2><p class="amounts">${stockText(g, now, true)}</p>${tubes(g, now, 'big')}
       <button class="cta">${loose ? 'Ist alle' : pieces ? 'Eins ist alle' : `${w.ein} ist alle`}</button>
-      <div class="stepper"><button class="round" aria-label="Weniger">${icon('minus')}</button><small>Anzahl ändern</small><button class="round" aria-label="Mehr">${icon('plus')}</button></div>
+      <div class="stepper"><button class="round" aria-label="Weniger">${icon('minus')}</button><small>${portion ? `${showSize(portion, g.unit)} weniger, ${loose ? '100 g' : `1 ${w.one}`} mehr` : 'Anzahl ändern'}</small><button class="round" aria-label="Mehr">${icon('plus')}</button></div>
       <ul class="rows facts-list">
         <li><button class="row" data-do="rest"><span>Restmenge</span><b>${restText(g, now)}</b><i class="chev right"></i></button></li>
         ${g.use ? `<li class="row"><span>Reicht noch</span><b>${esc(lastsText(daysLeft(state, g)))}</b></li>` : ''}
         <li><button class="row" data-do="name"><span>Name</span><b>${nameHtml(g.name)}</b><i class="chev right"></i></button></li>
         <li><button class="row" data-do="size"><span>${loose ? 'Menge' : `${w.ein === 'Eine' ? 'Eine' : 'Ein'} ${w.one}`}</span><b>${loose ? 'nach Gewicht' : g.size ? showSize(g.size, g.unit) : 'nur zählen'}</b><i class="chev right"></i></button></li>
+        ${g.size && !pieces ? `<li><button class="row" data-do="portion"><span>Eine Portion</span><b>${portion ? showSize(portion, g.unit) : 'Eintragen'}</b><i class="chev right"></i></button></li>` : ''}
         <li><button class="row" data-do="cat"><span>Kategorie</span><b>${esc((CAT[g.cat] || CAT.sonstiges).name)}</b><i class="chev right"></i></button></li>
         ${keepRow(g)}
         ${lastMove(g) ? `<li class="row"><span>Zuletzt</span><b>${esc(lastMove(g))}</b></li>` : ''}</ul>
@@ -364,10 +366,12 @@ function openGood(id, redraw) {
     const [less, more] = box.querySelectorAll('.stepper .round');
     const step = n => { change(move({ put: { good: id, amount: loose ? n * 100 : n, unit: pieces || loose, kind: 'count' } })); both(); };
     const rest = () => { d.close(); editRest(good, now, redraw, again); };
-    // Weniger geht bis zur letzten Packung, danach fragt es nach der Restmenge. Ganz leer macht „alle“
+    // Mit Portionsgröße nimmt Weniger eine Portion.
+    // Sonst geht es bis zur letzten Packung, danach fragt es nach der Restmenge. Ganz leer macht „alle“
     const last = now <= (loose ? 100 : g.size || 1);
-    less.disabled = pieces && now <= 1; less.onclick = () => last && !pieces ? rest() : step(-1); more.onclick = () => step(1);
+    less.disabled = pieces && now <= 1; less.onclick = () => portion && now > portion ? (change(move(takePortion(state, g, newId))), both()) : last && !pieces ? rest() : step(-1); more.onclick = () => step(1);
     on('[data-do=rest]', rest);
+    if ($('[data-do=portion]', box)) on('[data-do=portion]', () => { d.close(); editPortion(g, set); });
     on('[data-do=list]', () => { addToList(g.name); render(); draw(); });
     on('[data-do=cat]', () => { d.close(); pickCategory(g.cat, cat => set({ cat })); });
     on('[data-do=name]', () => { d.close(); editName(g, name => set({ name }), o => { change({ t: 'good', id, join: o.id }); closeSheet(); redraw(); openGood(o.id, redraw); }); });
@@ -421,7 +425,8 @@ function editRest(good, now, redraw, again) {
   };
   if (!input) return;
   const paint = () => { $('.what', d).textContent = taken ? 'So viel wurde genommen' : all ? 'So viel ist noch da' : 'So viel ist noch drin'; if ($('.parts', d)) $('.parts', d).hidden = taken; $('.wrong', d).textContent = ''; };
-  $('.fields', d).prepend(segmented([['', 'Noch da'], ['1', 'Genommen']], '', v => { taken = !!v; input.value = taken ? '' : comma(rest); paint(); input.focus(); input.select(); }, 'Was eintragen?'));
+  $('.fields', d).prepend(segmented([['', 'Noch da'], ['1', 'Genommen']], '', v => { taken = !!v; input.value = taken ? portionOf(g) ? comma(portionOf(g)) : '' : comma(rest); paint(); input.focus(); input.select(); }, 'Was eintragen?'));
+  input.oninput = () => { $('.wrong', d).textContent = ''; };
   paint(); input.focus(); input.select();
 }
 
@@ -469,6 +474,22 @@ function editName(g, done, join) {
 }
 const SIZES = { g: [100, 200, 250, 400, 500, 1000], ml: [250, 330, 500, 750, 1000, 1500], Stück: [2, 4, 6, 8, 10, 12] }; // übliche Packungen
 export const sizeKeys = (input, unit) => setupKeys(input, { suggest: () => SIZES[unit()].map(n => ({ name: `${n.toLocaleString('de-DE')} ${unit()}`, n })), pick: s => { input.value = s.n; input.select(); input.dispatchEvent(new Event('change')); } });
+function editPortion(g, set) {
+  const unit = g.unit === 'lose' ? 'g' : g.unit;
+  const d = openSheet('Eine Portion', `<h2>Eine Portion</h2><form><div class="fields"><div class="field"><span>So viel nimmt das Minus</span><div class="other exact"><input name="portion" required inputmode="decimal" autocomplete="off" aria-label="Portion in ${unit}" value="${g.portion ? comma(g.portion) : ''}"><b>${unit}</b></div></div></div>
+    <p class="wrong" role="alert"></p><button class="cta">Speichern</button></form>${g.portion ? '<button class="quiet">Ohne Portion</button>' : ''}`);
+  const input = $('input', d);
+  $('form', d).onsubmit = e => {
+    e.preventDefault();
+    const portion = amountIn(input);
+    if (portion > 0 && portion <= (g.unit === 'lose' ? 1e5 : g.size)) return set({ portion });
+    $('.wrong', d).textContent = portion > 0 ? `Eine Packung hat ${showSize(g.size, g.unit)}.` : 'Bitte eine Zahl eintippen.';
+    input.focus(); input.select();
+  };
+  input.oninput = () => { $('.wrong', d).textContent = ''; };
+  if (g.portion) $('.quiet', d).onclick = () => set({ portion: null });
+  input.focus(); input.select();
+}
 function editSize(g, set) {
   let unit = g.unit && g.unit !== 'lose' ? g.unit : 'g';
   const d = openSheet('Packungsgröße', `<h2>Eine Packung hat</h2><form><div class="fields"><label class="field"><span>Menge</span><input name="size" required inputmode="decimal" autocomplete="off" value="${g.size && g.unit !== 'lose' ? String(g.size).replace('.', ',') : ''}"></label></div>
