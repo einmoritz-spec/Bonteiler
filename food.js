@@ -55,7 +55,7 @@ function prune(words, now) {
 
 /* ---------- Wortschatz ---------- */
 // Eigene Artikel zuerst, dann der Grundwortschatz. p = Artikel aus den Bons (für Preis und Kategorie),
-// s = wie gut er gerade jetzt passt, why = warum, qty = übliche Menge
+// s = wie gut er gerade jetzt passt, qty = übliche Menge
 export function vocabulary(products, words, now) {
   const map = new Map();
   for (const p of products) map.set(p.id, { id: p.id, name: p.name, cat: p.cat, p, own: true, n: p.buys.reduce((s, b) => s + fade(1, b.date, now), 0) });
@@ -80,10 +80,8 @@ function usual(v) {
   return n > 1 && n / list.length >= .6 ? clamp(q, 1, 99) : 1;
 }
 
-const WEEKDAYS = ['sonntags', 'montags', 'dienstags', 'mittwochs', 'donnerstags', 'freitags', 'samstags'];
 const weekday = t => new Date(t.slice(0, 10) + 'T12:00').getDay();
 const hour = t => t.length > 10 ? +t.slice(11, 13) + t.slice(14, 16) / 60 : null;
-const dayPart = h => h < 5 ? 'nachts' : h < 11 ? 'morgens' : h < 14 ? 'mittags' : h < 18 ? 'nachmittags' : h < 23 ? 'abends' : 'nachts';
 const apart = (a, b) => { const d = Math.abs(a - b); return Math.min(d, 24 - d); };
 
 // Wie gut passt ein Artikel zu diesem Moment? Häufigkeit × wieder fällig × passender Wochentag und passende Uhrzeit
@@ -106,11 +104,7 @@ function moment(v, now) {
   const byDay = (share(sameDay, log, 1) + share(sameDay, buys, .35) + 1) / (log.length + buys.length * .35 + 7) * 7;
   const byHour = (share(sameHour, log, 1) + share(sameHour, timed, .15) + 1) / (log.length + timed.length * .15 + 4.8) * 4.8;
   const rhythm = clamp(Math.sqrt(byDay * byHour), .5, 2.5);
-
-  const seen = log.length > 2 ? log : buys, often = (test, list, min) => { const n = list.filter(test).length; return n > 2 && n / list.length >= min; };
-  const why = due < .5 ? '' : often(sameDay, seen, .6) ? `meist ${WEEKDAYS[day]}` : often(sameHour, log, .7) ? `meist ${dayPart(h)}`
-    : due >= 1 && gaps.length > 1 ? 'wieder dran' : '';
-  return { s: Math.log2(1 + v.n) * due * rhythm, due, why };
+  return { s: Math.log2(1 + v.n) * due * rhythm, due };
 }
 
 /* ---------- Beim Tippen ---------- */
@@ -175,8 +169,7 @@ export function nextUp(vocab, words, { prev = '', skip, have = new Set(), limit 
   const rate = v => {
     const n = after[v.id] || 0, pair = follow ? 3 * n / (follow + 1) : 0;
     const same = bons.size > 1 ? new Set(v.p?.buys.map(b => b.bon).filter(b => bons.has(b))).size / bons.size : 0;
-    const why = have.has(v.id) ? '' : n > 1 && n / follow >= .4 ? `passt zu ${last?.name || words[prev].name}` : v.why;
-    return { v: { ...v, why }, s: have.has(v.id) ? v.s / 100 : v.s + (pair + same) * Math.min(1, v.due) };
+    return { v, s: have.has(v.id) ? v.s / 100 : v.s + (pair + same) * Math.min(1, v.due) };
   };
   const open = vocab.filter(v => !skip.has(v.id) && v.cat !== 'wohnen');
   const own = open.filter(v => v.own || have.has(v.id)).map(rate).sort((a, b) => b.s - a.s);

@@ -69,7 +69,6 @@ test('gerade erst gekauft oder eingetragen steht nicht vorn, Fälliges schon', (
   const now = '2026-12-31T18:00';
   assert.equal(top({}, now, list)[0], 'Bio Eier');
   assert.ok(!top({}, now, list).slice(0, 5).includes('Airfry Brötchen'));
-  assert.equal(empty({}, now, list)[0].why, 'meist donnerstags');
   assert.equal(top({}, '2027-01-06T18:00', list)[0], 'Airfry Brötchen'); // eine Woche später wieder
   const words = {};
   learn(words, 'Bio Eier', { now: '2026-12-31T09:00' });
@@ -81,7 +80,6 @@ test('Wochentag: sonntags kommt anderes als mittwochs', () => {
   for (const d of ['11-29', '12-06', '12-13', '12-20']) learn(words, 'Aufbackbrötchen', { now: `2026-${d}T10:00` }); // Sonntage
   for (const d of ['12-02', '12-09', '12-16', '12-23']) learn(words, 'Pizza', { now: `2026-${d}T10:00` }); // Mittwoche
   assert.equal(top(words, '2027-01-03T10:00')[0], 'Aufbackbrötchen');
-  assert.equal(empty(words, '2027-01-03T10:00')[0].why, 'meist sonntags');
   assert.equal(top(words, '2027-01-06T10:00')[0], 'Pizza');
 });
 test('Uhrzeit: morgens anderes als abends', () => {
@@ -91,14 +89,13 @@ test('Uhrzeit: morgens anderes als abends', () => {
   }
   assert.equal(top(words, '2026-12-28T08:00')[0], 'Haferflocken');
   assert.equal(top(words, '2026-12-28T20:15')[0], 'Chips');
-  assert.equal(empty(words, '2026-12-28T20:15')[0].why, 'meist abends');
 });
 test('was zusammengehört, folgt aufeinander', () => {
   const words = {};
   for (const d of ['12-03', '12-10', '12-17']) { learn(words, 'Nudeln', { now: `2026-${d}T18:00` }); learn(words, 'Pesto', { prev: 'nudeln', now: `2026-${d}T18:00` }); learn(words, 'Äpfel', { now: `2026-${d}T18:05` }); }
   learn(words, 'Nudeln', { now: '2026-12-28T18:00' });
   const [first] = empty(words, '2026-12-28T18:01', [], { prev: 'nudeln', skip: new Set(['nudeln']) });
-  assert.deepEqual([first.name, first.why], ['Pesto', 'passt zu Nudeln']);
+  assert.equal(first.name, 'Pesto');
 });
 test('übliche Menge', () => {
   const words = {}, qty = name => vocabulary([], words, today).find(v => v.name === name).qty;

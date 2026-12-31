@@ -20,9 +20,9 @@ function withKeys(find, places = []) {
     enterIcon: 'search', enterLabel: 'Suchen', enter: () => input.blur(),
     suggest: text => {
       const q = norm(text.trim());
-      const shop = places.filter(s => q && norm(s).startsWith(q)).map(name => ({ name, icon: 'receipt', sub: 'Laden' }));
+      const shop = places.filter(s => q && norm(s).startsWith(q)).map(name => ({ name }));
       const found = q ? predict(vocab, text) : [...vocab].sort((a, b) => b.n - a.n).slice(0, 8);
-      return [...shop, ...found.map(v => ({ name: v.name, icon: v.cat, sub: `${v.p.buys.length}× gekauft` }))];
+      return [...shop, ...found.map(v => ({ name: v.name }))];
     },
     pick: s => { input.value = s.name; input.dispatchEvent(new Event('input')); input.blur(); },
   });

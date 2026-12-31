@@ -16,7 +16,7 @@ const HOLD = 380;
 
 /* ---------- Felder ---------- */
 // Was ein Feld besonders macht (alles freiwillig):
-// { suggest(text) → [{ name, sub, icon, badge? }], pick(s), forget?(s), enter(), enterIcon, qty?: { get(text), bump(text) }, swap(), stay }
+// { suggest(text) → [{ name, label?, badge? }], pick(s), forget?(s), enter(), enterIcon, qty?: { get(text), bump(text) }, swap(), stay }
 // stay: die Tastatur gehört fest zum Blatt und bleibt auch ohne Cursor stehen.
 const setups = new WeakMap(), homes = new WeakMap();
 export function setupKeys(input, o) {
@@ -163,12 +163,12 @@ function draw() {
   paint();
   strip.scrollLeft = 0;
   strip.replaceChildren(...(opts.suggest?.(field.value) || []).map((s, i) => {
-    const b = html(`<button type="button" class="${i ? '' : 'first'}">${s.icon ? icon(s.icon, 19) : ''}<span><b>${esc(s.name)}</b>${s.sub ? `<small>${esc(s.sub)}</small>` : ''}</span>${s.badge ? `<em>${esc(s.badge)}</em>` : ''}</button>`);
+    const b = html(`<button type="button" class="${i ? '' : 'first'}"><b>${esc(s.label || s.name)}</b>${s.badge ? `<em>${esc(s.badge)}</em>` : ''}</button>`);
     let timer, held = false;
     const stop = () => clearTimeout(timer);
     // Lang drücken: Vorschlag loswerden
     const ask = () => {
-      const x = html(`<button type="button" class="off">${icon('close', 18)}<span><b>Nicht mehr vorschlagen</b><small>${esc(s.name)}</small></span></button>`), since = performance.now();
+      const x = html(`<button type="button" class="off">${icon('close', 17)}<b>${esc(s.name)} ausblenden</b></button>`), since = performance.now();
       x.onclick = () => { if (performance.now() - since > 350) { opts.forget(s); draw(); } }; // nicht schon beim Loslassen
       b.replaceWith(x);
       x.scrollIntoView({ block: 'nearest', inline: 'nearest' });

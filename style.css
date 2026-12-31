@@ -254,18 +254,16 @@ main > h2 + .seg { margin-top: 0; }
 .keys { flex: none; background: var(--bg); padding: 0 5px calc(env(safe-area-inset-bottom) + 8px); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 body > .keys { position: fixed; z-index: 6; left: 50%; bottom: 0; width: min(100%, 640px); transform: translateX(-50%); border-radius: 26px 26px 0 0; box-shadow: var(--float); }
 body:has(> .keys):has(#page) main { padding-bottom: 350px; }
-.strip { display: flex; gap: 8px; min-height: 66px; padding: 9px 9px 10px; margin: 0 -5px; overflow-x: auto; overscroll-behavior: contain; scrollbar-width: none; touch-action: pan-x; }
+.strip { display: flex; gap: 8px; min-height: 58px; padding: 8px 9px 10px; margin: 0 -5px; overflow-x: auto; overscroll-behavior: contain; scrollbar-width: none; touch-action: pan-x; }
 .strip::-webkit-scrollbar { display: none; }
-.strip button { flex: none; display: flex; align-items: center; gap: 9px; max-width: 230px; height: 47px; padding: 0 15px 0 12px; border-radius: 16px; background: var(--face); box-shadow: var(--raise-sm); color: var(--muted); }
+.strip button { flex: none; display: flex; align-items: center; gap: 7px; max-width: 260px; height: 40px; padding: 0 16px; border-radius: 999px; background: var(--face); box-shadow: var(--raise-sm); }
 .strip button:active { background: var(--down); box-shadow: var(--press-sm); }
-.strip .first .ic, .strip .off .ic { color: var(--accent-ink); }
-.strip span { min-width: 0; }
-.strip b, .strip small { display: block; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.strip b { font-size: 14.5px; color: var(--text); }
-.strip small { font-size: 11.5px; }
+.strip b { min-width: 0; line-height: 1.3; font-size: 14.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.strip .first b, .strip .off { color: var(--accent-ink); }
 .strip em { font-style: normal; font-weight: 700; font-size: 13.5px; color: var(--accent-ink); }
+.pad .strip .first b { color: inherit; }
 .bare .strip { display: none; }
-.pad .strip button { min-width: 58px; justify-content: center; padding: 0 14px; }
+.pad .strip button { min-width: 56px; justify-content: center; padding: 0 14px; }
 .board > div { display: flex; }
 .board button { flex: 1 1 0; min-width: 0; height: 51px; padding: 3.5px 2.5px; position: relative; outline: 0; }
 .board .wide { flex-grow: 2; }
@@ -311,7 +309,7 @@ body:has(> .keys):has(#page) main { padding-bottom: 350px; }
 .step button:last-child { margin-right: -12px; color: var(--accent-ink); }
 .unseen { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
 .swap { width: 44px; height: 44px; margin-right: -12px; display: grid; place-items: center; flex: none; }
-@media (max-height: 560px) { .board button { height: 42px; } .strip { min-height: 58px; padding: 5px 9px 6px; } .with-keys > .seg { display: none; } }
+@media (max-height: 560px) { .board button { height: 42px; } .strip { min-height: 50px; padding: 4px 9px 6px; } .with-keys > .seg { display: none; } }
 .tall > .seg { margin-bottom: 16px; }
 
 /* ---------- Vorrat ---------- */

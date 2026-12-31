@@ -300,7 +300,7 @@ function editBon(bon) {
   const shop = $('[name=shop]', d);
   if (ownKeys()) shop.removeAttribute('list'); // die Läden stehen dann über den Tasten
   setupKeys(shop, {
-    suggest: text => shopNames().filter(s => s !== shop.value && (text === shop.defaultValue || norm(s).startsWith(norm(text.trim())))).map(name => ({ name, icon: 'receipt' })),
+    suggest: text => shopNames().filter(s => s !== shop.value && (text === shop.defaultValue || norm(s).startsWith(norm(text.trim())))).map(name => ({ name })),
     pick: s => { shop.value = s.name; redraw(); },
   });
   $('form', d).onsubmit = e => {

@@ -56,7 +56,7 @@ const knownProducts = () => {
 export function foodNames(input) {
   const vocab = vocabulary(products(entries(state.bons, catOf)), state.words, isoMinute(new Date())), was = input.value;
   return {
-    suggest: text => text === was ? [] : predict(vocab, text).filter(v => v.name !== text).map(v => ({ name: v.name, icon: v.cat })),
+    suggest: text => text === was ? [] : predict(vocab, text).filter(v => v.name !== text).map(v => ({ name: v.name })),
     pick: s => { input.value = s.name; input.setSelectionRange(s.name.length, s.name.length); redraw(); },
   };
 }
@@ -109,22 +109,16 @@ export function openAdd(to = 'list', text = '') {
   const next = () => {
     const have = new Set(vocab.filter(v => inStock(v.name)).map(v => v.id)), listed = done => state.list.filter(x => !x.done !== done).map(x => productId(x.name));
     if (to !== 'stock') return nextUp(vocab, state.words, { prev, have, skip: new Set(listed(false)) });
-    const got = listed(true).map(id => vocab.find(v => v.id === id)).filter(v => v && !have.has(v.id)).map(v => ({ ...v, why: 'eingekauft' }));
+    const got = listed(true).map(id => vocab.find(v => v.id === id)).filter(v => v && !have.has(v.id));
     return [...got, ...nextUp(vocab, state.words, { prev, skip: new Set([...have, ...got.map(v => v.id)]) })].slice(0, 8);
   };
-  const price = v => v.p ? `${euro(estimate(v.p))} · ${v.p.buys[0].shop}` : CAT[v.cat].name;
 
   // Vorschläge der Tastatur
   const suggest = t => {
-    const { name } = parse(t);
-    const found = (name ? predict(vocab, name) : next()).map(v => {
-      const there = find(v.name), typed = parse(t).qty;
-      return { name: v.name, icon: v.cat, qty: v.qty, badge: typed < 2 && v.qty > 1 && `${v.qty}×`, sub: to === 'stock' ? (inStock(v.name) ? `noch ${inStock(v.name)}` : !name && v.why || price(v)) : there && !there.done ? `schon ${there.qty}× auf der Liste` : inStock(v.name) ? `noch ${inStock(v.name)} da` : !name && v.why || price(v) };
-    });
-    if (name && !vocab.some(v => v.id === productId(name))) {
-      const cat = guessCategory({ raw: name, name });
-      found.push({ name, icon: cat, sub: 'neu anlegen', fresh: true });
-    }
+    const { name, qty: typed } = parse(t);
+    const found = (name ? predict(vocab, name) : next()).map(v => ({ name: v.name, qty: v.qty, badge: typed < 2 && v.qty > 1 && `${v.qty}×` }));
+    // Noch unbekannt: steht in Anführungszeichen und wird neu angelegt
+    if (name && !vocab.some(v => v.id === productId(name))) found.push({ name, label: `„${name}“`, fresh: true });
     return found;
   };
   $('form', d).onsubmit = e => { e.preventDefault(); addTyped(); };
