@@ -14,8 +14,14 @@ let listeners = [], ws = null, sent = new Set(), retry = 0, timer, alive, waitin
 function read() {
   try { const h = JSON.parse(localStorage.getItem(KEY)); return h?.token ? h : null; } catch { return null; }
 }
+let stored = true;
 function write() {
-  try { if (home) localStorage.setItem(KEY, JSON.stringify(home)); else localStorage.removeItem(KEY); } catch {}
+  try { if (home) localStorage.setItem(KEY, JSON.stringify(home)); else localStorage.removeItem(KEY); stored = true; } catch { stored = false; }
+}
+// Vorrat und Trainingsplan können gleichzeitig offen sein: vor jedem Schreiben den Stand des anderen übernehmen
+function reread() {
+  const h = stored && read();
+  if (h && h.token === home?.token) home = h;
 }
 export const newId = () => [...crypto.getRandomValues(new Uint8Array(10))].map(b => b.toString(16).padStart(2, '0')).join('');
 export const online = () => ws?.readyState === 1;
@@ -34,6 +40,7 @@ export function sharedStock() {
   return db;
 }
 export function send(changes) {
+  reread();
   home.wait.push(...changes.map(c => ({ n: newId(), ...c })));
   write(); flush(); connect();
 }
@@ -116,6 +123,7 @@ function beat() {
 function take(m) {
   retry = 0;
   if (m.code) return waitingForCode?.(m);
+  reread();
   if (m.letter) home.letter = m.letter;
   if (m.devices) home.devices = m.devices;
   if (m.list) home.base = m.list;
