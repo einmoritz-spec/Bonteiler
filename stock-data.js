@@ -126,6 +126,13 @@ export function asChanges(db, newId, day) {
   }).concat(names.filter(([, g]) => ids.has(g)).map(([id, g]) => ({ t: 'name', id, put: { good: ids.get(g) } })));
 }
 
+// „Noch da?“: Frisches, das sich 10 Tage nicht bewegt hat, das Älteste zuerst
+const FRESH = ['obst', 'brot', 'milch', 'fleisch'];
+export function unsure(db, today) {
+  const old = db.goods.filter(g => !g.gone && FRESH.includes(g.cat) && total(db, g)).map(g => ({ g, day: movesOf(db, g).map(m => m.day || '').sort().at(-1) }));
+  return old.filter(x => x.day && Date.parse(today) - Date.parse(x.day) >= 10 * 864e5).sort((a, b) => a.day.localeCompare(b.day))[0]?.g || null;
+}
+
 /* ---------- Bons ---------- */
 // Essen gehen: ganze Bons zählen als Restaurant. bon.meal steht da, wenn der Bon selbst es verrät
 // (Tischnummer, siehe receipt.js) oder es von Hand gesetzt ist, sonst entscheidet der Name.

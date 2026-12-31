@@ -35,12 +35,12 @@ export function markLoaded(bons) {
 function markSaved(ids) {
   write({ at: today(), ids });
   render();
-  toast('Bons gesichert');
+  toast('Gesichert');
 }
 
 export function backupStatus() {
   const info = read(), n = unsaved(state.bons, info);
-  if (!info.at) return `${plural(state.bons.length, 'Bon', 'Bons')}, noch nie gesichert`;
+  if (!info.at) return state.bons.length ? `${plural(state.bons.length, 'Bon', 'Bons')}, noch nie gesichert` : 'Noch nie gesichert';
   return `Zuletzt am ${fmtDate(info.at, { day: 'numeric', month: 'short' })}${n ? ` · ${plural(n, 'Bon', 'Bons')} neu` : ''}`;
 }
 
@@ -66,7 +66,7 @@ export function backup() {
   const download = () => { saveFile(text, `${name}.json`); markSaved(ids); };
   if (!navigator.canShare?.({ files: [file] })) return download();
 
-  const d = openSheet('Bons sichern', `<h2>Bons sichern</h2><ul class="rows">
+  const d = openSheet('Sichern', `<h2>Sichern</h2><p class="note">Bons, Liste und Vorrat in einer Datei</p><ul class="rows">
     <li><button class="row" data-do="share"><span class="well">${icon('up', 20)}</span><span class="grow"><b>Teilen</b><small>Zum Beispiel in Google Drive. Bleibt erhalten, wenn das Gerät weg ist.</small></span></button></li>
     <li><button class="row" data-do="file"><span class="well">${icon('save', 20)}</span><span class="grow"><b>Auf diesem Gerät speichern</b><small>Landet in den Downloads</small></span></button></li></ul>`);
   $('[data-do=file]', d).onclick = () => { d.close(); download(); };

@@ -113,9 +113,17 @@ export const register = (name, fn, main) => { views[name] = fn; if (main) plus[n
 const TABS = [['list', 'list', 'Liste'], ['stock', 'stock', 'Vorrat'], ['bons', 'receipt', 'Bons']];
 const TAB_OF = { list: 'list', stock: 'stock', bons: 'bons', stats: 'bons', products: 'bons', archive: 'bons' };
 const TAB_KEY = 'vorrat-tab'; // zuletzt offener Bereich, dort startet die App
+// Auf Tablet und Monitor stehen Liste und Vorrat nebeneinander und teilen sich einen Platz in der Leiste
+const PAIR = ['list', 'stock'], wide = globalThis.matchMedia?.('(min-width: 760px)') || new EventTarget(); // die Tests laufen ohne Bildschirm
+export const paired = () => wide.matches && PAIR.includes(route.view);
+wide.addEventListener('change', () => render());
+// Wer keine Bons einliest, blendet den Bereich aus
+const BONS_KEY = 'vorrat-bons';
+export const bonsShown = () => { try { return localStorage.getItem(BONS_KEY) !== 'aus'; } catch { return true; } };
+export const showBons = on => { try { if (on) localStorage.removeItem(BONS_KEY); else localStorage.setItem(BONS_KEY, 'aus'); } catch {} };
 const firstTab = () => {
   let t; try { t = localStorage.getItem(TAB_KEY); } catch {}
-  return plus[t] ? t : state.bons.length ? 'bons' : 'list';
+  return plus[t] && (t !== 'bons' || bonsShown()) ? t : state.bons.length && bonsShown() ? 'bons' : 'list';
 };
 export let route = { view: 'list', depth: 0 };
 
@@ -144,8 +152,10 @@ function showTab(view) {
 }
 function tabBar(tab) {
   const todo = state.list.filter(x => !x.done).length;
-  const nav = html('<nav id="tabs" aria-label="Bereiche"><div class="pill"></div></nav>');
-  for (const [view, ic, label] of TABS) {
+  const nav = html(`<nav id="tabs" class="${wide.matches ? 'wide' : ''}" aria-label="Bereiche"><div class="pill"></div></nav>`);
+  const tabs = (wide.matches ? [['list', 'list', 'Liste und Vorrat'], TABS[2]] : TABS).filter(([v]) => v !== 'bons' || tab === 'bons' || bonsShown());
+  if (wide.matches && tab === 'stock') tab = 'list';
+  for (const [view, ic, label] of tabs) {
     const n = view === 'list' && tab !== 'list' ? todo : 0;
     const b = html(`<button ${view === tab ? 'aria-current="page"' : ''}>${icon(ic, 21)}<span>${label}</span>${n ? `<i class="badge">${n}</i>` : ''}</button>`);
     b.onclick = () => openTab(view);
@@ -154,6 +164,7 @@ function tabBar(tab) {
   const { icon: ic, label, fn } = plus[tab];
   const main = html(`<button class="plus" aria-label="${label}">${icon(ic, 25)}</button>`);
   main.onclick = fn;
+  if (tabs.length < 2) nav.firstElementChild.remove();
   nav.append(main);
   return nav;
 }
@@ -174,11 +185,12 @@ export function start() {
 
 export function render() {
   const el = $('#page'), top = route.depth === 0, tab = TAB_OF[route.view];
-  el.className = `page-${route.view}`;
+  el.className = paired() ? 'pair' : `page-${route.view}`;
   el.innerHTML = '';
   $('#bar')?.remove(); $('#tabs')?.remove();
-  const { title, sub = '', actions = [], live } = views[route.view](el, route);
-  redraw = live || render;
+  live = {};
+  const { title, sub = '', actions = [] } = paired() ? { title: 'Liste und Vorrat', actions: (PAIR.forEach(v => column(el, v)), []) }
+    : show(route.view, el, t => { $('#sub').textContent = t; }, render);
   if (top) actions.push({ icon: 'sliders', label: 'Einstellungen', fn: () => go('settings') });
   $('header').classList.toggle('top', top);
   $('#back').classList.toggle('hidden', top);
@@ -195,16 +207,44 @@ export function render() {
   }));
 }
 
+let live = {}; // wie sich nachzeichnet, was gerade zu sehen ist. Eine Seite kann das selbst, damit z. B. ihr Suchfeld bleibt.
+function show(view, el, setSub, again) {
+  const page = views[view](el, route, setSub);
+  live[view] = page.live || again;
+  return page;
+}
+function column(el, view) {
+  const col = html('<section><div class="head"><h2></h2><small></small></div><div></div></section>'), body = col.lastElementChild;
+  const setSub = t => { $('small', col).textContent = t; };
+  const paint = () => {
+    body.innerHTML = '';
+    const { title, sub = '' } = show(view, body, setSub, paint);
+    $('h2', col).textContent = title; setSub(sub);
+    prepare(body);
+  };
+  el.append(col); paint();
+}
 // Der andere hat etwas geändert: neu zeichnen, was davon zu sehen ist, sonst nur die Zahl in der Leiste
-let redraw = render; // eine Seite kann sich selbst nachzeichnen, damit z. B. ihr Suchfeld bleibt
 export function refresh(...shows) {
-  if (shows.includes(route.view)) redraw();
+  shows.forEach(v => live[v]?.());
   const tab = TAB_OF[route.view];
   if (tab) $('#tabs')?.replaceWith(tabBar(tab));
 }
 
 /* ---------- Bausteine ---------- */
 export const html = (s) => { const t = document.createElement('template'); t.innerHTML = s.trim(); return t.content.firstElementChild; };
+
+// Zeile mit Schalter. flip bekommt den neuen Zustand und darf ihn mit einem Fehler ablehnen.
+export function switchRow(ic, title, sub, isOn, flip) {
+  const li = html(`<li><button class="row" role="switch" aria-checked="${isOn()}"><span class="well">${icon(ic, 20)}</span><span class="grow"><b>${esc(title)}</b><small>${esc(sub)}</small></span><i class="switch"></i></button></li>`), b = $('button', li);
+  b.onclick = async () => {
+    b.disabled = true;
+    try { await flip(!isOn()); } catch (e) { toast(e.message); }
+    b.disabled = false;
+    b.setAttribute('aria-checked', isOn());
+  };
+  return li;
+}
 
 export function segmented(options, value, onChange, label) {
   const el = html(`<div class="seg" role="group" aria-label="${esc(label)}">${options.map(([v, l]) =>

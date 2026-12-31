@@ -85,3 +85,14 @@ test('Packungsgröße aus dem Namen', () => {
   assert.deepEqual(sizeFrom('Eier 10er'), { unit: 'Stück', size: 10 }); assert.deepEqual(sizeFrom('Klopapier 20 Rollen'), { unit: 'Stück', size: 20 });
   assert.deepEqual(sizeFrom('Milch 3,5%'), { unit: '', size: null }); assert.deepEqual(sizeFrom('5 Gurken'), { unit: '', size: null });
 });
+test('„Noch da?“ fragt nach Frischem ohne Bewegung seit 10 Tagen, das Älteste zuerst', async () => {
+  const { unsure } = await import('../stock-data.js');
+  const good = (id, cat) => ({ id, name: id, cat, unit: '', size: null, start: 0 }), move = (good, day, nr, amount = 1, kind = 'buy') => ({ id: `${good}${nr}`, good, day, nr, amount, kind });
+  const db = { goods: [good('tomaten', 'obst'), good('joghurt', 'milch'), good('nudeln', 'vorrat'), good('brot', 'brot')],
+    moves: [move('tomaten', '2026-12-20', 1), move('joghurt', '2026-12-18', 2), move('nudeln', '2026-01-01', 3), move('brot', '2026-12-01', 4), move('brot', '2026-12-02', 5, -1, 'out')] };
+  assert.equal(unsure(db, '2026-12-27'), null);
+  assert.equal(unsure(db, '2026-12-28').id, 'joghurt');
+  assert.equal(unsure(db, '2026-12-30').id, 'joghurt');
+  db.moves.push(move('joghurt', '2026-12-30', 6, 0, 'count')); // „Ja“
+  assert.equal(unsure(db, '2026-12-30').id, 'tomaten');
+});
