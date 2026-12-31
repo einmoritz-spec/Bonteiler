@@ -1,8 +1,11 @@
 // Der Essenstracker im Trainingsplan leert den Vorrat. Regeln ohne Oberfläche, geladen wird die Datei von dort.
 //   Essen     { id, sig, day, items: [{ food, grams }] }   sig ändert sich nur, wenn das Essen geändert wird
-//   food      { id, name, barcode, pieceG, pack }          pack = Packungsgröße als Text, etwa „400 g“
-//   Gebucht   { [Essen]: { sig, day, rows: [[Bewegung, Artikel, Menge, Einheit]], open } }   open = wartet auf eine Antwort
+//   food      { id, name, brand, barcode, pieceG, pack }   pack = Packungsgröße als Text, etwa „400 g“
+//   Gebucht   { [Essen]: { sig, day, rows: [[Bewegung, Artikel, Menge, Einheit]], open } }   open = wartet auf eine Antwort,
+//             none = Lebensmittel, für die es keiner der Artikel war
 // Zuordnungen stehen bei den Bonnamen: je Lebensmittel der zuletzt gewählte Artikel, dazu je Paar ja oder '' für nein.
+// Passt genau ein Artikel im Vorrat, wird ohne Frage abgezogen. Bei mehreren wird bei jedem Essen gefragt, welcher es war.
+import { target } from './list-data.js';
 import { changeStock, movesOf, nameId, packWord, sizeFrom, stableId, step, total } from './stock-data.js';
 
 const round = x => Math.round(x * 1000) / 1000;
@@ -25,6 +28,25 @@ function likeness(a, b) {
   const hits = a.filter(x => b.some(y => same(x, y))).length;
   return hits && hits / Math.min(a.length, b.length) >= 0.5 ? 2 * hits / (a.length + b.length) : 0;
 }
+// Ein anderes Produkt, auch wenn das Lebensmittel im Namen steht: „Skyr Drink“, „Tomaten passiert“, „Reis Waffeln“
+const OTHER = /drink|riegel|waffel|keks|cookie|kuch|geback|gebaeck|croissant|saft|schorle|limo|eistee|\bte+\b|sauce|soss|ketchup|suppe|bruehe|eintopf|pudding|\beis\b|chip|flips|crack|creme|aufstrich|konfit|marmel|pizza|salat|oel$|essig|mehl|staerke|pulv|flock|muesli|granola|bowl|schoko|bonbon|gummi|zuck|sirup|gewuerz|brot|broet|toast|nudel|pasta|lasagn|puffer|pueree|pommes|gemues|passier|gehackt|mark$|getrocknet|joghurt|jogurt|skyr|quark|kaes|milch|butt|sahn|tofu|wurst|schinken|burger|schnitzel|nugget|vegan|vegetar|veggie|hafer|soja|mandel|kokos|erdnuss|haselnuss/;
+const SAME = /^(voll|weide|heu|land|alpen|bio|speise|raeucher|rispen|cherry|natur)$/; // „Räuchertofu“ ist ein Tofu, „Hafermilch“ keine Milch
+const KIND = /^(roh|zart|gekocht|gegart)$/; // Zusätze wie „(roh)“ stehen auf keiner Packung
+// Sicher genug, um ohne Frage abzuziehen: alles, was eingetragen ist, steht im Namen, und nichts macht daraus etwas anderes
+function surely(food, g) {
+  const a = words(food.name).filter(w => !KIND.test(w)), b = words(g.name);
+  const hit = (x, y) => x === y || (x.length > 3 && y.endsWith(x) && SAME.test(y.slice(0, -x.length)));
+  return a.length > 0 && g.cat !== 'drogerie' && g.cat !== 'haushalt' && a.every(x => b.some(y => hit(x, y)))
+    && !b.some(y => OTHER.test(y) && !a.some(x => hit(x, y)));
+}
+// Was da ist und gemeint sein kann. Gescanntes meint genau den Artikel, dem es zugeordnet ist, sonst zuerst den der Marke.
+function matches(db, food) {
+  const here = db.goods.filter(g => !g.gone && total(db, g)), mine = linked(db, food).filter(g => here.includes(g));
+  if (mine.length && keyOfFood(food).startsWith('off_')) return mine;
+  const all = here.filter(g => mine.includes(g) || (db.known[pair(food, g)] === undefined && surely(food, g)));
+  const brand = words(food.brand || ''), same = brand.length ? all.filter(g => brand.every(w => words(g.name).includes(w))) : [];
+  return same.length ? same : all;
+}
 export function candidates(db, food) {
   const name = words(food.name);
   return db.goods.filter(g => !g.gone && db.known[pair(food, g)] === undefined && total(db, g))
@@ -33,9 +55,18 @@ export function candidates(db, food) {
 }
 const linked = (db, food) => db.goods.filter(g => !g.gone && (db.known[main(food)] === g.id || db.known[pair(food, g)] === g.id));
 
+// Alles, was statt des abgezogenen Artikels gemeint sein kann, er selbst zuerst
+export function choices(db, food, good) {
+  const rest = [...matches(db, food), ...candidates(db, food)].filter(g => g.id !== good.id);
+  return [good, ...new Set(rest)].slice(0, 5);
+}
+
 // Die Antwort auf „Ist das euer …?“. Ohne Artikel gilt das Nein für alle gezeigten.
 export function answer(db, food, good, shown, size) {
-  if (!good) return shown.map(g => ({ t: 'name', id: pair(food, g), put: { good: '' } }));
+  if (!good) return [
+    ...(shown.some(g => db.known[main(food)] === g.id) ? [{ t: 'name', id: main(food), put: { good: '' } }] : []),
+    ...shown.map(g => ({ t: 'name', id: pair(food, g), put: { good: '' } })),
+  ];
   return [
     ...[main(food), pair(food, good)].filter(id => db.known[id] !== good.id).map(id => ({ t: 'name', id, put: { good: good.id } })),
     ...(size && !good.size ? [{ t: 'good', id: good.id, set: { size, unit: good.unit || 'g' } }] : []),
@@ -65,9 +96,11 @@ function scale(g, food) {
 }
 
 // Vergleicht das Essen mit der vorigen Meldung (was) und liefert, was sich im Vorrat ändert.
-// entries sind alle Essen, die zählen sollen; was fehlt, kommt zurück. skip = Lebensmittel, nach denen gerade nicht gefragt wird.
-export function eatDays(db, entries, was = {}, skip = new Set()) {
-  const now = {}, changes = [], ask = new Map(), at = entries.map(e => ({ sig: e.items.map(i => `${keyOfFood(i.food)}:${i.grams}`).join('|'), ...e }));
+// entries sind alle Essen, die zählen sollen; was fehlt, kommt zurück. skip = Lebensmittel, nach denen gerade nicht gefragt wird,
+// picks = Antworten auf „Welcher war es?“, je Lebensmittel der Artikel, '' = keiner davon.
+// ask = offene Fragen (which = mehrere passen, size = Packungsgröße fehlt), auto = zum ersten Mal ohne Frage zugeordnet.
+export function eatDays(db, entries, was = {}, skip = new Set(), picks = new Map()) {
+  const now = {}, changes = [], ask = new Map(), auto = new Map(), at = entries.map(e => ({ sig: e.items.map(i => `${keyOfFood(i.food)}:${i.grams}`).join('|'), ...e }));
   const work = { goods: db.goods.map(g => ({ ...g })), moves: db.moves.map(m => ({ ...m })), known: { ...db.known } };
   const todo = at.filter(e => { const w = was[e.id]; if (w?.sig === e.sig && !w.open) { now[e.id] = w; return false; } return true; });
 
@@ -82,40 +115,43 @@ export function eatDays(db, entries, was = {}, skip = new Set()) {
   }
   const fresh = [];
   for (const e of todo) {
-    const rows = [];
+    const rows = [], none = new Set(was[e.id]?.none);
+    // Beim Ändern der Menge bleibt es beim Artikel von vorher
+    const before = new Set((was[e.id]?.rows || []).map(r => target(work.goods, r[1])?.id));
     let open = false;
     e.items.forEach(({ food, grams }, n) => {
       if (!(grams > 0) || isCooked(food.name)) return;
-      let need = grams, noSize = null;
-      const mine = linked(work, food).filter(g => total(work, g));
-      for (const g of inOrder(work, mine)) {
-        if (need < 0.01) break;
-        if (!g.size && !scale(g, food)) {
-          const { size, unit } = sizeFrom(food.pack || '');
-          if (!size || unit === 'Stück') { if (packWord(g).one !== 'Stück') noSize ||= g; continue; }
-          const c = { t: 'good', id: g.id, set: { size, unit } };
-          changeStock(work, c); changes.push(c);
-        }
-        const s = scale(g, food);
-        if (!s) continue;
-        const amount = round(Math.min(need * s.k, total(work, g)));
-        if (!amount) continue;
-        const row = [stableId('eat', e.id, n, g.id, amount), g.id, -amount, s.unit];
-        changeStock(work, { t: 'move', id: row[0], put: { good: g.id, amount: -amount, unit: s.unit, kind: 'eat', day: e.day } });
-        rows.push(row); fresh.push([row, e.day]);
-        need -= amount / s.k;
-      }
       const key = keyOfFood(food);
-      if (skip.has(key) || (mine.length && !noSize) || (noSize && need < grams)) return;
-      const goods = noSize ? [noSize] : candidates(work, food);
-      if (!goods.length) return;
-      open = true;
-      ask.set(key, { key, food, goods, ...(noSize && { size: noSize }) });
+      const wait = (goods, more) => { open = true; if (!skip.has(key)) ask.set(key, { key, food, goods, ...more }); };
+      if (picks.get(key) === '') none.add(key);
+      if (none.has(key)) return;
+      let fit = matches(work, food);
+      if (!fit.length) { // nichts Eindeutiges: Ähnliches wird einmal erfragt
+        const goods = candidates(work, food);
+        if (goods.length) wait(goods);
+        return;
+      }
+      const chosen = fit.filter(g => g.id === picks.get(key)), kept = fit.filter(g => before.has(g.id));
+      fit = chosen.length ? chosen : kept.length ? kept : fit;
+      if (fit.length > 1) return wait(inOrder(work, fit), { which: true });
+      const g = fit[0], known = linked(work, food).includes(g);
+      const apply = c => { changeStock(work, c); changes.push(c); };
+      if (!g.size && !scale(g, food)) {
+        const { size, unit } = sizeFrom(food.pack || '');
+        if (!size || unit === 'Stück') { if (packWord(g).one !== 'Stück') wait([g], { size: g }); return; }
+        apply({ t: 'good', id: g.id, set: { size, unit } });
+      }
+      const s = scale(g, food), amount = s && round(Math.min(grams * s.k, total(work, g)));
+      if (!amount) return;
+      if (!known) { answer(work, food, g).forEach(apply); auto.set(key, { food, good: g }); }
+      const row = [stableId('eat', e.id, n, g.id, amount), g.id, -amount, s.unit];
+      changeStock(work, { t: 'move', id: row[0], put: { good: g.id, amount: -amount, unit: s.unit, kind: 'eat', day: e.day } });
+      rows.push(row); fresh.push([row, e.day]);
     });
-    now[e.id] = { sig: e.sig, day: e.day, rows, ...(open && { open }) };
+    now[e.id] = { sig: e.sig, day: e.day, rows, ...(open && { open }), ...(none.size && { none: [...none] }) };
   }
   const kept = new Set(fresh.map(([r]) => r[0]));
   for (const id of old.keys()) if (!kept.has(id)) changes.push({ t: 'move', id, drop: true });
   for (const [[id, good, amount, unit], day] of fresh) if (!old.has(id)) changes.push({ t: 'move', id, put: { good, amount, unit, kind: 'eat', day } });
-  return { changes, now, ask: [...ask.values()] };
+  return { changes, now, ask: [...ask.values()], auto: [...auto.values()] };
 }
