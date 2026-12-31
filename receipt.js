@@ -5,6 +5,7 @@
 // die, bei der die Artikel zusammen die Bonsumme ergeben.
 import { applyCoupons, nameKey, prettyName } from './parser.js';
 import { findSlope, toRows } from './rows.js';
+import { eatery } from './stock-data.js';
 
 /* ---------- Beträge ---------- */
 // „12,99“, „1.299,00“, „-0,50“, „0,50-“. Keine Mengen (0,75 l), Prozente, Daten oder Literpreise (1,599)
@@ -86,6 +87,15 @@ export function findShop(rows) {
     .filter(c => (c.name.match(/\p{L}/gu) || []).length >= 3 && !NO_NAME.test(c.raw));
   const best = cands.sort((a, b) => b.size - a.size)[0];
   return best ? (/[a-zäöüß]/.test(best.name) ? best.name : prettyName(best.name)).slice(0, 40) : '';
+}
+
+// Restaurant, auch wenn der Name es nicht verrät: Tischnummer, Bewirtungsangaben oder „Pizzeria“ im Kopf.
+// Bekannte Ketten sind keine, außer ihr Name sagt es selbst (isMeal).
+function servedAtTable(rows, shop) {
+  if (NAMES.includes(shop)) return false;
+  const texts = rows.map(r => r.text), first = texts.findIndex(lineAmount);
+  return texts.some(t => /bewirtung/i.test(t) || (/(?<!\p{L})tisch(?:\s*-?\s*(?:nr\.?|nummer))?\s*[:.#]?\s*\d/iu.test(t) && !lineAmount(t)))
+    || texts.slice(0, first < 0 ? 0 : Math.min(first, 6)).some(t => !NO_NAME.test(t) && eatery(t));
 }
 
 /* ---------- Datum und Uhrzeit ---------- */
@@ -271,6 +281,7 @@ export function readReceipt(rows, { today }) {
   const bon = { shop: shop || 'Bon', date: date || today, time, total: best.total, items, mismatch: best.total - sumOf(items) };
   Object.defineProperty(bon, 'score', { value: best.score }); // nur zum Vergleichen, wird nicht gespeichert
   bon.id = [bon.shop, bon.date, time, nr, bon.total].join('|');
+  if (servedAtTable(rows, shop)) bon.meal = true;
   if (check.length) bon.check = check;
   return bon;
 }

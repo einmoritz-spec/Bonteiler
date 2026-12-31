@@ -1,4 +1,5 @@
 import { norm } from './categories.js';
+import { isMeal } from './stock-data.js';
 
 // Reine Rechenfunktionen für Archiv, Lebensmittel und Auswertung (ohne DOM, getestet in tests/).
 
@@ -11,11 +12,12 @@ export const shopOf = b => b.shop || 'REWE';
 export function entries(bons, catOf) {
   const out = [];
   for (const b of bons) {
+    const meal = isMeal(b) && 'restaurant';
     for (const i of b.items) out.push({
-      bon: b, item: i, date: b.date, shop: shopOf(b), cat: catOf(i, shopOf(b)), name: i.name, price: i.price, own: ownPrice(i),
+      bon: b, item: i, date: b.date, shop: shopOf(b), cat: meal || catOf(i, shopOf(b)), name: i.name, price: i.price, own: ownPrice(i),
     });
     if (b.mismatch) out.push({
-      bon: b, item: null, date: b.date, shop: shopOf(b), cat: 'sonstiges', name: 'Nicht erkannt', price: b.mismatch, own: b.mismatch,
+      bon: b, item: null, date: b.date, shop: shopOf(b), cat: meal || 'sonstiges', name: 'Nicht erkannt', price: b.mismatch, own: b.mismatch,
     });
   }
   return out;
@@ -23,6 +25,8 @@ export function entries(bons, catOf) {
 
 /* ---------- Lebensmittel ---------- */
 export const productId = name => name.trim().toLowerCase();
+// Die Cola im Restaurant ist ein anderer Artikel als die aus dem Laden, sonst stimmen die Preise nicht
+export const productKey = (name, cat) => (cat === 'restaurant' ? 'restaurant|' : '') + productId(name);
 
 // Preis je Stück bzw. je kg, ohne Pfand
 export function unitPrice(i) {
@@ -35,7 +39,7 @@ export function products(list) {
   const map = new Map();
   for (const e of list) {
     if (!e.item || e.item.coupon || e.cat === 'pfand') continue;
-    const id = productId(e.name);
+    const id = productKey(e.name, e.cat);
     let p = map.get(id);
     if (!p) map.set(id, p = { id, name: e.name, cat: e.cat, keys: new Set(), shops: new Set(), buys: [], total: 0, last: '' });
     p.keys.add(e.item.key); p.shops.add(e.shop); p.buys.push(e); p.total += e.price;

@@ -1,6 +1,7 @@
 // Einkaufsliste: kennt alle Artikel aus den Bons, ergänzt beim Tippen und schätzt, was es kostet
 import { CATEGORIES, CAT, guessCategory } from './categories.js';
 import { entries, products, productId, estimate, shopPrices, parseEntry, bumpQty, isoMinute, bought, shopOf } from './data.js';
+import { isMeal } from './stock-data.js';
 import { vocabulary, predict, nextUp, learn, relearnQty, absorb, forget } from './food.js';
 import { ownKeys, setupKeys, redraw } from './keyboard.js';
 import { change, visible } from './list-data.js';
@@ -36,12 +37,15 @@ export function addToList(name, qty = 1) {
 // „added“ sagt dem Abgleich mit neuen Bons, ab wann der Artikel gebraucht wird
 const reopen = x => changeList({ id: x.id, put: { ...entry(x), done: false, added: isoMinute(new Date()) } });
 
+// Artikel aus Einkäufen. Im Restaurant Gegessenes hat in Vorschlägen, Preisen und Liste nichts zu suchen.
+export const homeProducts = () => products(entries(state.bons.filter(b => !isMeal(b)), catOf));
+
 // Nach dem Einlesen neuer Bons: Gekauftes abhaken
 export function tickBought(bons) {
   if (!state.list.length) return;
-  const known = new Map(products(entries(state.bons, catOf)).map(p => [p.id, p.cat]));
+  const known = new Map(homeProducts().map(p => [p.id, p.cat]));
   const catOfEntry = x => known.get(productId(x.name)) || guessCategory({ raw: x.name, name: x.name });
-  const hit = new Set(bons.flatMap(b => bought(state.list, b, catOfEntry, i => catOf(i, shopOf(b)))));
+  const hit = new Set(bons.filter(b => !isMeal(b)).flatMap(b => bought(state.list, b, catOfEntry, i => catOf(i, shopOf(b)))));
   if (!hit.size) return;
   const set = done => changeList(...[...hit].map(x => ({ id: x.id, set: { done } })));
   set(true); render();
@@ -49,7 +53,7 @@ export function tickBought(bons) {
 }
 
 const knownProducts = () => {
-  const known = products(entries(state.bons, catOf));
+  const known = homeProducts();
   return { known, byId: new Map(known.map(p => [p.id, p])) };
 };
 
@@ -57,7 +61,7 @@ const knownProducts = () => {
 export function foodNames(input) {
   const now = isoMinute(new Date()), words = { ...state.words }, was = input.value;
   for (const g of state.goods) if (!g.gone) words[productId(g.name)] ||= { name: g.name, n: 1, at: now };
-  const vocab = vocabulary(products(entries(state.bons, catOf)), words, now);
+  const vocab = vocabulary(homeProducts(), words, now);
   return {
     suggest: text => text === was ? [] : predict(vocab, text).filter(v => v.name !== text).map(v => ({ name: v.name })),
     pick: s => { input.value = s.name; input.setSelectionRange(s.name.length, s.name.length); input.dispatchEvent(new Event('input', { bubbles: true })); },
