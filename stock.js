@@ -5,4 +5,4 @@ import { openAdd } from './list.js';
 register('stock', el => {
   el.append(html(`<div class="empty">${icon('stock', 34)}<p>Noch leer. Bald steht hier, was ihr zu Hause habt.</p></div>`));
   return { title: 'Vorrat' };
-}, { icon: 'plus', label: 'Auf die Liste', fn: openAdd });
+}, { icon: 'plus', label: 'Auf die Liste', fn: () => openAdd() });

@@ -1,15 +1,42 @@
 // Archiv, Lebensmittel und Auswertung
 import { CATEGORIES, CAT, norm } from './categories.js';
-import { entries, products, productId, SORTS, unitPrice, buckets, previous, groupSum, topRest, inRange, shiftPeriod, isoDay, shopOf } from './data.js';
+import { entries, products, productId, SORTS, unitPrice, buckets, previous, groupSum, topRest, inRange, shiftPeriod, isoDay, isoMinute, shopOf } from './data.js';
 import { $, $$, esc, euro, fmtDate, plural, state, save, catOf, icon, go, render, register, replaceRoute, html, toast, segmented, filterSearch, pickCategory, bonRow } from './core.js';
 
 import { addToList, changeList } from './list.js';
+import { vocabulary, predict } from './food.js';
+import { setupKeys, redraw } from './keyboard.js';
 
 const today = () => isoDay(new Date());
 const monthName = ym => fmtDate(ym + '-01', { month: 'long', year: 'numeric' });
 const shops = () => [...new Set(state.bons.map(shopOf))].sort();
 const shopOptions = () => [['', 'Alle Läden'], ...shops().map(s => [s, s])];
 const empty = text => html(`<p class="empty">${text}</p>`);
+
+// Namensfeld eines Artikels: schlägt bekannte Namen vor, so heißt dasselbe überall gleich
+export function foodNames(input) {
+  const vocab = vocabulary(products(entries(state.bons, catOf)), state.words, isoMinute(new Date())), was = input.value;
+  return {
+    suggest: text => text === was ? [] : predict(vocab, text).filter(v => v.name !== text).map(v => ({ name: v.name, icon: v.cat })),
+    pick: s => { input.value = s.name; input.setSelectionRange(s.name.length, s.name.length); redraw(); },
+  };
+}
+
+// Eigene Tastatur an der Suche: schlägt nur vor, was es hier auch gibt
+function withKeys(find, places = []) {
+  const input = $('input', find), all = products(entries(state.bons, catOf)), vocab = vocabulary(all, {}, isoMinute(new Date())).filter(v => v.p);
+  setupKeys(input, {
+    enterIcon: 'search', enterLabel: 'Suchen', enter: () => input.blur(),
+    suggest: text => {
+      const q = norm(text.trim());
+      const shop = places.filter(s => q && norm(s).startsWith(q)).map(name => ({ name, icon: 'receipt', sub: 'Laden' }));
+      const found = q ? predict(vocab, text) : [...vocab].sort((a, b) => b.n - a.n).slice(0, 8);
+      return [...shop, ...found.map(v => ({ name: v.name, icon: v.cat, sub: `${v.p.buys.length}× gekauft` }))];
+    },
+    pick: s => { input.value = s.name; input.dispatchEvent(new Event('input')); input.blur(); },
+  });
+  return find;
+}
 
 /* ---------- Archiv ---------- */
 const A = { q: '', status: 'all', shop: '', range: '' };
@@ -20,11 +47,11 @@ register('archive', el => {
   const years = [...new Set(state.bons.map(b => b.date.slice(0, 4)))].sort().reverse();
   const list = html('<div></div>');
   const draw = () => drawArchive(list);
-  el.append(filterSearch('Laden oder Artikel suchen', A, [
+  el.append(withKeys(filterSearch('Laden oder Artikel suchen', A, [
     { key: 'status', label: 'Status', neutral: 'all', wide: true, options: [['all', 'Alle'], ['open', 'Offen'], ['done', 'Abgerechnet']] },
     { key: 'range', label: 'Zeitraum', options: [['', 'Alle Zeiten'], ['m0', 'Dieser Monat'], ['m1', 'Letzter Monat'], ['q', 'Letzte 3 Monate'], ...years.map(y => [y, y])] },
     { key: 'shop', label: 'Laden', options: shopOptions() },
-  ], draw), list);
+  ], draw), shops()), list);
   draw();
   return { title: 'Archiv' };
 });
@@ -67,11 +94,11 @@ const P = { q: '', cat: 'food', shop: '', sort: 'last', limit: 60 };
 register('products', el => {
   const list = html('<div></div>');
   const draw = () => { P.limit = 60; return drawProducts(list); };
-  el.append(filterSearch('Artikel suchen', P, [
+  el.append(withKeys(filterSearch('Artikel suchen', P, [
     { key: 'cat', label: 'Kategorie', neutral: 'food', options: [['food', 'Lebensmittel'], ['', 'Alle Artikel'], ...CATEGORIES.filter(c => c.id !== 'pfand').map(c => [c.id, c.name])] },
     { key: 'shop', label: 'Laden', options: shopOptions() },
     { key: 'sort', label: 'Sortierung', neutral: 'last', options: [['last', 'Zuletzt gekauft'], ['count', 'Am häufigsten'], ['total', 'Höchste Ausgaben'], ['name', 'Von A bis Z']] },
-  ], draw), list);
+  ], draw)), list);
   drawProducts(list);
   return { title: 'Artikel' };
 });
@@ -116,6 +143,7 @@ register('product', (el, r) => {
     <label class="field"><span>Name</span><input type="text" value="${esc(p.name)}" enterkeyhint="done" autocomplete="off"></label>
     <button class="row flat" id="cat"><span class="well">${icon(p.cat, 21)}</span><span class="grow"><small>Kategorie</small><b>${esc(CAT[p.cat].name)}</b></span><i class="chev right"></i></button></section>`));
   const input = $('input', el);
+  setupKeys(input, foodNames(input));
   input.onkeydown = e => { if (e.key === 'Enter') input.blur(); };
   input.onchange = () => {
     const v = input.value.trim();

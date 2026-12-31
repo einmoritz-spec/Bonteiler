@@ -4,10 +4,12 @@ import { $, esc, euro, fmtDate, plural, state, save, sortBons, herShare, setSett
 import { productId, shopOf, isoDay } from './data.js';
 import { sameBon, adoptKnown } from './receipt.js';
 import { readFile, isPdf, isImage, release } from './reader.js';
-import { showArchive } from './pages.js';
+import { norm } from './categories.js';
+import { showArchive, foodNames } from './pages.js';
 import { tickBought, changeList } from './list.js';
 import { newId, connect, home } from './sync.js';
 import { invite, shareStatus } from './share.js';
+import { touch, ownKeys, setOwnKeys, setupKeys, redraw } from './keyboard.js';
 import './stock.js';
 import { backup, backupHint, backupStatus, markLoaded } from './backup.js';
 
@@ -179,20 +181,18 @@ register('bon', (el, r) => {
 // Name antippen = umbenennen (wird für künftige Bons gemerkt)
 function rename(el, item) {
   el.onclick = () => {
-    if (el.isContentEditable) return;
-    el.contentEditable = 'plaintext-only';
-    el.classList.add('edit');
-    el.focus();
-    getSelection().selectAllChildren(el);
-  };
-  el.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); el.blur(); } if (e.key === 'Escape') { el.textContent = item.name; el.blur(); } };
-  el.onblur = () => {
-    el.contentEditable = 'false';
-    el.classList.remove('edit');
-    const v = el.textContent.trim();
-    if (!v || v === item.name) { el.textContent = item.name; return; }
-    renameItem(item, v);
-    save();
+    if (el.firstElementChild) return;
+    const input = html('<input class="edit" aria-label="Name" autocomplete="off" enterkeyhint="done">');
+    input.value = item.name;
+    el.replaceChildren(input);
+    setupKeys(input, foodNames(input));
+    input.focus(); input.select();
+    input.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); input.blur(); } if (e.key === 'Escape') { input.value = item.name; input.blur(); } };
+    input.onblur = () => {
+      const v = input.value.trim();
+      if (v && v !== item.name) { renameItem(item, v); save(); }
+      el.textContent = item.name;
+    };
   };
 }
 function renameItem(item, name) {
@@ -205,7 +205,7 @@ function swipe(bon, li, item) {
   const row = li.querySelector('.row');
   let x0, y0, dx = 0, lock = null, id = null;
   li.addEventListener('pointerdown', e => {
-    if ((e.pointerType === 'mouse' && e.button) || e.target.isContentEditable) return;
+    if ((e.pointerType === 'mouse' && e.button) || e.target.matches('input')) return;
     x0 = e.clientX; y0 = e.clientY; dx = 0; lock = null; id = e.pointerId;
   });
   li.addEventListener('pointermove', e => {
@@ -268,8 +268,9 @@ function recount(bon) {
 function editItem(bon, item) {
   const d = openSheet(item ? 'Artikel ändern' : 'Artikel nachtragen', `<h2>${item ? 'Artikel ändern' : 'Artikel nachtragen'}</h2><form><div class="fields">
     <label class="field"><span>Artikel</span><input name="label" required autocomplete="off" value="${esc(item?.name || '')}"></label>
-    <label class="field"><span>Preis in €</span><input name="price" required inputmode="${item?.price < 0 ? 'text' : 'decimal'}" autocomplete="off" value="${item ? showCents(item.price) : bon.mismatch > 0 ? showCents(bon.mismatch) : ''}"></label></div>
+    <label class="field"><span>Preis in €</span><input name="price" required ${item ? 'autofocus' : ''} data-pad="decimal" inputmode="${item?.price < 0 ? 'text' : 'decimal'}" autocomplete="off" value="${item ? showCents(item.price) : bon.mismatch > 0 ? showCents(bon.mismatch) : ''}"></label></div>
     <button class="cta">Speichern</button></form>${item ? '<button class="quiet">Artikel löschen</button>' : ''}`);
+  setupKeys($('[name=label]', d), foodNames($('[name=label]', d)));
   $('form', d).onsubmit = e => {
     e.preventDefault();
     const { label, price } = e.target.elements, value = readCents(price.value), name = label.value.trim();
@@ -296,6 +297,12 @@ function editBon(bon) {
     <label class="field"><span>Datum</span><input name="date" type="date" required value="${esc(bon.date)}"></label>
     <label class="field"><span>Summe</span><input name="total" inputmode="decimal" autocomplete="off" value="${showCents(bon.total)}"></label></div>
     <datalist id="shops">${shopNames().map(s => `<option value="${esc(s)}">`).join('')}</datalist><button class="cta">Speichern</button></form>`);
+  const shop = $('[name=shop]', d);
+  if (ownKeys()) shop.removeAttribute('list'); // die Läden stehen dann über den Tasten
+  setupKeys(shop, {
+    suggest: text => shopNames().filter(s => s !== shop.value && (text === shop.defaultValue || norm(s).startsWith(norm(text.trim())))).map(name => ({ name, icon: 'receipt' })),
+    pick: s => { shop.value = s.name; redraw(); },
+  });
   $('form', d).onsubmit = e => {
     e.preventDefault();
     const f = e.target.elements, total = readCents(f.total.value);
@@ -382,6 +389,7 @@ register('settings', el => {
   }, title));
   choice('Stil', 'vorrat-stil', [['', 'Weich'], ['flach', 'Flach']]);
   choice('Farbe', 'bonteiler-theme', [['light', 'Hell'], ['', 'Auto'], ['dark', 'Dunkel']]);
+  if (touch()) el.append(html('<h2>Tastatur</h2>'), segmented([['', 'Vorrat'], ['handy', 'Handy']], ownKeys() ? '' : 'handy', v => setOwnKeys(!v), 'Tastatur'));
   const share = html(`<ul class="rows"><li><button class="row"><span class="well">${icon('people', 20)}</span><span class="grow"><b>Gemeinsam nutzen</b><small>${esc(shareStatus())}</small></span><i class="chev right"></i></button></li></ul>`);
   $('button', share).onclick = () => go('share');
   el.append(html('<h2>Gemeinsam</h2>'), share);
@@ -407,6 +415,7 @@ $('#jsonFile').onchange = async e => {
     state.memory = Object.assign({}, data.memory, state.memory);
     state.names = Object.assign({}, data.names, state.names);
     state.cats = Object.assign({}, data.cats, state.cats);
+    state.words = Object.assign({}, data.words, state.words);
     const onList = new Set(state.list.map(x => productId(x.name)));
     if (Array.isArray(data.list)) changeList(...data.list.filter(x => x?.name && !onList.has(productId(x.name)))
       .map(({ name, qty = 1, done = false, added }) => ({ id: newId(), put: { name, qty, done, ...(added && { added }) } })));
@@ -423,7 +432,7 @@ function pickFile() { $('#file').click(); }
 $('#file').onchange = e => { addFiles([...e.target.files]); e.target.value = ''; };
 $('#back').onclick = back;
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && !$('#sheet') && !e.target.closest('input, [contenteditable]')) back();
+  if (e.key === 'Escape' && !$('#sheet') && !e.target.closest('input')) back();
 });
 
 // Drag & Drop (Desktop)

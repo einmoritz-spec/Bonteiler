@@ -1,8 +1,9 @@
 // Gemeinsame Grundlage aller Seiten: gespeicherter Zustand, Navigation, kleine Helfer.
 import { CAT, CATEGORIES, guessCategory } from './categories.js';
+import { prepare } from './keyboard.js';
 
 const KEY = 'bonteiler-v1';
-const EMPTY = () => ({ bons: [], memory: {}, names: {}, cats: {}, list: [] });
+const EMPTY = () => ({ bons: [], memory: {}, names: {}, cats: {}, list: [], words: {} });
 
 export const $ = (s, el = document) => el.querySelector(s);
 export const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -69,6 +70,9 @@ const ICONS = {
   receipt: '<path d="M6 4h12v16l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4L6 20zM9.5 8.5h5M9.5 12.5h5"/>',
   camera: '<path d="M4 8.5h3.8L9.4 6h5.2l1.6 2.5H20V19H4z"/><circle cx="12" cy="13.4" r="3"/>',
   people: '<circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19c.3-3.4 2.5-5.3 5.5-5.3s5.2 1.9 5.5 5.3M15.5 5.6a3.2 3.2 0 0 1 0 5.8M17 14c2 .6 3.3 2.3 3.5 5"/>',
+  keys: '<rect x="3.5" y="6.5" width="17" height="11.5" rx="2.6"/><path d="M7.2 10.2v.1M10.4 10.2v.1M13.6 10.2v.1M16.8 10.2v.1M9 14.4h6"/>',
+  shift: '<path d="M12 5l6.5 7H15v6H9v-6H5.5z"/>',
+  erase: '<path d="M9 6.5h11v11H9L4 12zM12 10l4 4M16 10l-4 4"/>',
   dots: '<path d="M12 6v.1M12 12v.1M12 18v.1" stroke-width="3"/>',
   // Kategorien
   obst: '<path d="M12 8.5c-1.6-1.6-6-1.6-6 3.7C6 16 8.4 20 10.2 20c.8 0 1.1-.5 1.8-.5s1 .5 1.8.5C15.6 20 18 16 18 12.2c0-5.3-4.4-5.3-6-3.7zM12 8.5c0-2 .8-3.5 2.5-4.5"/>',
@@ -169,6 +173,7 @@ export function render() {
   $('header').classList.toggle('top', top);
   $('#back').classList.toggle('hidden', top);
   if (tab) document.body.append(tabBar(tab));
+  prepare(el);
   $('#title').textContent = title;
   $('#sub').textContent = sub;
   document.title = title === 'Vorrat' ? title : `${title} · Vorrat`;
@@ -296,6 +301,7 @@ export function openSheet(label, inner) {
   grip.onclick = e => { if (!e.detail) d.close(); }; // Tastatur
   d.append(grip);
   d.onclose = () => d.remove();
+  prepare(d);
   d.showModal();
   return d;
 }
