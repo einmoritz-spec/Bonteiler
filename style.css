@@ -293,7 +293,7 @@ body:has(> .keys):has(#page) main { padding-bottom: 350px; }
 .pad .board .fn span { font-size: 19px; }
 .pad .char.down::before { content: none !important; }
 /* Im Blatt: unten angedockt, über die ganze Breite */
-#sheet:not(.with-keys) > .keys { position: sticky; z-index: 2; bottom: 0; margin: 0 calc(-1 * var(--side)); padding-top: 14px; }
+#sheet:not(.with-keys) > .keys { position: sticky; z-index: 2; bottom: 0; margin: 22px calc(-1 * var(--side)) 0; padding-top: 14px; } /* 22px: Platz für den Verlauf darüber, sonst liegt er auf der letzten Taste */
 #sheet:has(> .keys) { padding-bottom: 0; }
 #sheet > .keys::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 18px; pointer-events: none; background: linear-gradient(color-mix(in srgb, var(--bg) 0%, transparent), var(--bg)); }
 @keyframes rise { from { transform: translateY(60%); } }
