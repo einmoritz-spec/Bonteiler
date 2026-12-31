@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { guessCategory } from '../categories.js';
-import { bought, parseEntry, suggest, estimate, shopPrices } from '../data.js';
+import { bought, parseEntry, bumpQty, estimate, shopPrices } from '../data.js';
 
 const buy = (shop, date, price, o = {}) => ({ shop, date, price, item: { price, qty: 1, ...o } });
 const p = (name, ...buys) => ({ id: name.toLowerCase(), name, buys, total: 1 });
@@ -12,13 +12,15 @@ test('Menge aus der Eingabe', () => {
   assert.deepEqual(parseEntry('Milch 3,5%'), { name: 'Milch 3,5%', qty: 1 });
   assert.deepEqual(parseEntry('7 Up', id => id === '7 up'), { name: '7 Up', qty: 1 });
   assert.deepEqual(parseEntry('  '), { name: '', qty: 1 });
+  assert.deepEqual(parseEntry('2 '), { name: '', qty: 2 });
 });
-test('Vorschläge: Anfang vor Wortanfang vor Mitte, Umlaute egal', () => {
-  const a = buy('REWE', '2026-01-01', 100);
-  const list = [p('Buttermilch', a, a, a), p('H-Milch', a), p('Milch Bio', a), p('Milchreis', a, a), p('Käse', a)];
-  assert.deepEqual(suggest(list, 'milch').map(x => x.name), ['Milchreis', 'Milch Bio', 'H-Milch', 'Buttermilch']);
-  assert.deepEqual(suggest(list, 'kaes').map(x => x.name), ['Käse']);
-  assert.deepEqual(suggest(list, ''), []);
+test('Mengentaste ändert nur die Zahl davor', () => {
+  assert.equal(bumpQty(''), '2 ');
+  assert.equal(bumpQty('2 '), '3 ');
+  assert.equal(bumpQty('Milch'), '2 Milch');
+  assert.equal(bumpQty('2 Rote '), '3 Rote ');
+  assert.equal(bumpQty('9 Milch'), 'Milch');
+  assert.equal(bumpQty('7 Up', id => id === '7 up'), '2 7 Up');
 });
 test('Preise: letzter Einkauf zählt, je Laden günstigster zuerst', () => {
   const x = p('Milch', buy('REWE', '2026-02-01', 258, { qty: 2 }), buy('dm', '2026-01-20', 99), buy('REWE', '2026-01-01', 90));

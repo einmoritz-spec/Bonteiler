@@ -4,7 +4,8 @@ import { isoDay, shopOf } from './data.js';
 import { changeStock, total, findGood, movesOf, takeOne, takeAll, inPieces, packWord, showStock, showSize, bars, sizeFrom, asChanges, bookBon, unbook, pastOf, linesOf, nameId } from './stock-data.js';
 import { home, send, sharedStock, newId } from './sync.js';
 import { $, esc, state, save, catOf, icon, html, group, register, render, searchField, segmented, toast, openSheet, closeSheet, pickCategory, fmtDate } from './core.js';
-import { openAdd, addToList, onList } from './list.js';
+import { ownKeys, setupKeys, redraw as redrawKeys } from './keyboard.js';
+import { openAdd, addToList, onList, foodNames } from './list.js';
 
 const today = () => isoDay(new Date());
 export const loadStock = db => { state.goods = db.goods; state.moves = db.moves; state.known = db.known; };
@@ -112,8 +113,11 @@ export function assign(bon, rename, done) {
         b.onclick = () => { size = v; paint(); if (v === 'other') f.size.focus(); };
         $('.chips', d).append(b);
       }
-      $('.other', d).append(segmented([['g', 'g'], ['ml', 'ml'], ['Stück', 'Stück']], unit, v => { unit = v; }, 'Einheit'));
+      $('.other', d).append(segmented([['g', 'g'], ['ml', 'ml'], ['Stück', 'Stück']], unit, v => { unit = v; redrawKeys(); }, 'Einheit'));
+      sizeKeys(f.size, () => unit in SIZES ? unit : 'g');
     }
+    if (ownKeys()) f.label.removeAttribute('list'); // die Namen stehen dann über den Tasten
+    setupKeys(f.label, foodNames(f.label));
     paint(); f.label.oninput = paint;
     $('.choose', d).onclick = () => pickCategory(cat, c => { cat = c; paint(); });
     $('#skip', d).onclick = next;
@@ -246,6 +250,7 @@ function openGood(id, redraw) {
 function editName(g, done, join) {
   let same = null;
   const d = openSheet('Name ändern', `<h2>Name ändern</h2><form><div class="fields"><label class="field"><span>Name</span><input name="label" required maxlength="80" autocomplete="off" value="${esc(g.name)}"></label></div><p class="wrong" role="alert"></p><button class="cta">Speichern</button></form>`);
+  setupKeys($('input', d), foodNames($('input', d)));
   $('form', d).onsubmit = e => {
     e.preventDefault();
     const name = e.target.elements.label.value.trim(), other = findGood(state, name);
@@ -259,11 +264,14 @@ function editName(g, done, join) {
     done(name);
   };
 }
+const SIZES = { g: [100, 200, 250, 400, 500, 1000], ml: [250, 330, 500, 750, 1000, 1500], Stück: [2, 4, 6, 8, 10, 12] }; // übliche Packungen
+const sizeKeys = (input, unit) => setupKeys(input, { suggest: () => SIZES[unit()].map(n => ({ name: `${n.toLocaleString('de-DE')} ${unit()}`, n })), pick: s => { input.value = s.n; input.select(); } });
 function editSize(g, set) {
   let unit = g.unit && g.unit !== 'lose' ? g.unit : 'g';
   const d = openSheet('Packungsgröße', `<h2>Eine Packung hat</h2><form><div class="fields"><label class="field"><span>Menge</span><input name="size" required inputmode="decimal" autocomplete="off" value="${g.size && g.unit !== 'lose' ? String(g.size).replace('.', ',') : ''}"></label></div>
     <button class="cta">Speichern</button></form><button class="quiet">Nur zählen</button>`);
-  $('.fields', d).append(segmented([['g', 'g'], ['ml', 'ml'], ['Stück', 'Stück']], unit, v => { unit = v; }, 'Einheit'));
+  $('.fields', d).append(segmented([['g', 'g'], ['ml', 'ml'], ['Stück', 'Stück']], unit, v => { unit = v; redrawKeys(); }, 'Einheit'));
+  sizeKeys($('[name=size]', d), () => unit);
   $('form', d).onsubmit = e => {
     e.preventDefault();
     const input = e.target.elements.size, size = parseFloat(input.value.replace(',', '.'));

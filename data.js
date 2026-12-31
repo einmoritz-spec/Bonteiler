@@ -55,8 +55,16 @@ export const SORTS = {
 // „2 Milch“ oder „2x Milch“ → Menge 2. „7 Up“ und „5 Minuten Terrine“ bleiben heil, wenn der Artikel bekannt ist.
 export function parseEntry(text, known = () => false) {
   const name = text.trim().replace(/\s+/g, ' ');
+  if (/^\d{1,2}\s*[x×]?$/i.test(name) && parseInt(name)) return { name: '', qty: parseInt(name) }; // erst die Menge getippt
   const m = !known(productId(name)) && name.match(/^(\d{1,2})\s*[x×]?\s+(\S.*)$/i);
   return m && +m[1] ? { name: m[2], qty: +m[1] } : { name, qty: 1 };
+}
+
+// Mengentaste der Tastatur: setzt die Zahl vor dem Namen eins höher, nach 9 wieder auf 1
+export function bumpQty(text, known) {
+  const { name, qty } = parseEntry(text, known), next = qty % 9 + 1;
+  const rest = name && / $/.test(text) ? `${name} ` : name;
+  return next > 1 ? `${next} ${rest}` : rest;
 }
 
 // Voraussichtlicher Preis: Stückpreis des letzten Einkaufs, bei Gewichtsware der zuletzt gezahlte Betrag
@@ -68,15 +76,6 @@ export function shopPrices(p) {
   const m = new Map();
   for (const e of p.buys) if (!m.has(e.shop)) m.set(e.shop, { shop: e.shop, date: e.date, price: paid(e) });
   return [...m.values()].sort((a, b) => a.price - b.price);
-}
-
-// Bekannte Artikel zur Eingabe: Namensanfang vor Wortanfang vor Wortmitte, dann nach Häufigkeit
-export function suggest(list, text, limit = 6) {
-  const q = norm(text.trim());
-  if (!q) return [];
-  const rank = p => { const n = norm(p.name); return n.startsWith(q) ? 0 : n.split(/[\s.\-\/]+/).some(w => w.startsWith(q)) ? 1 : n.includes(q) ? 2 : 3; };
-  return list.map(p => ({ p, r: rank(p) })).filter(x => x.r < 3)
-    .sort((a, b) => a.r - b.r || SORTS.count(a.p, b.p)).slice(0, limit).map(x => x.p);
 }
 
 // Passt ein gekaufter Artikel zu einem Listeneintrag? Gleicher Name immer. Sonst muss die Kategorie
