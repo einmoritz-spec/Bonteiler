@@ -1,7 +1,7 @@
 // Vorrat: was zu Hause ist, Minus für „eins ist alle“, das Artikelblatt und das Einbuchen von Bons
 import { CATEGORIES, CAT, norm, guessCategory } from './categories.js';
 import { isoDay, productId, shopOf } from './data.js';
-import { changeStock, total, findGood, movesOf, takeOne, takeAll, removeGood, inPieces, packWord, showStock, showSize, bars, sizeFrom, asChanges, bookBon, unbook, pastOf, linesOf, nameId } from './stock-data.js';
+import { changeStock, total, findGood, movesOf, takeOne, takeAll, removeGood, inPieces, lastPack, restMove, packWord, showStock, showSize, bars, sizeFrom, asChanges, bookBon, unbook, pastOf, linesOf, nameId } from './stock-data.js';
 import { daysLeft, lastsText, learn, plusDays, runsDown, tick } from './use-data.js';
 import { byText, due, dueText, held, lifeOf, soon, unsure } from './keep-data.js';
 import { home, send, sharedStock, newId } from './sync.js';
@@ -75,7 +75,9 @@ export function runDown() {
   }
 }
 const guessed = g => runsDown(g) && ['use', 'out', 'eat', 'enough'].includes(movesOf(state, g).at(-1)?.kind) && movesOf(state, g).some(m => m.kind === 'use');
-const stockText = (g, now) => (guessed(g) ? 'etwa ' : '') + showStock(g, now);
+// Bei angebrochenen Packungen stehen g oder ml dabei, „¼“ allein ist zu ungenau
+const exact = g => g.size && !inPieces(g) && g.unit !== 'lose';
+const stockText = (g, now, always) => (guessed(g) ? 'etwa ' : '') + showStock(g, now) + (exact(g) && (always || (!guessed(g) && lastPack(g, now) < g.size)) ? ` · ${showSize(now, g.unit)}` : '');
 const move = m => ({ t: 'move', id: m.id || newId(), put: { ...m.put, day: today() } });
 // Der Kauftag kommt mit, sonst begänne die Haltbarkeit neu
 export const stockChanges = (db = state) => asChanges(db, newId, g => (!runsDown(g) && held(db, g).lots[0]?.day) || today());
@@ -319,7 +321,7 @@ function lastMove(g) {
   const when = m.day === today() ? 'heute' : m.day ? fmtDate(m.day, { day: 'numeric', month: 'short' }) : '';
   if (!m.amount) return `noch da, ${when}`;
   const n = Math.abs(m.amount).toLocaleString('de-DE', { maximumFractionDigits: 2 });
-  const what = m.kind === 'empty' ? '' : m.unit ? `${showSize(Math.abs(m.amount), g.unit)} ` : `${m.kind === 'count' ? (m.amount < 0 ? '−' : '+') : ''}${n} `;
+  const what = m.kind === 'empty' ? '' : `${m.kind === 'count' ? (m.amount < 0 ? '−' : '+') : ''}${m.unit ? showSize(Math.abs(m.amount), g.unit) : n} `;
   return `${what}${DID[m.kind]}${when ? `, ${when}` : ''}`;
 }
 
@@ -340,10 +342,11 @@ function openGood(id, redraw) {
     const g = good(), now = g ? total(state, g) : 0;
     if (!now) { d.close(); return; }
     const w = packWord(g), pieces = inPieces(g), loose = g.unit === 'lose';
-    box.innerHTML = `<h2>${nameHtml(g.name)}</h2><p class="amounts">${stockText(g, now)}${g.size && !pieces && !loose ? ` · ${showSize(now, g.unit)}` : ''}</p>${tubes(g, now, 'big')}
+    box.innerHTML = `<h2>${nameHtml(g.name)}</h2><p class="amounts">${stockText(g, now, true)}</p>${tubes(g, now, 'big')}
       <button class="cta">${loose ? 'Ist alle' : pieces ? 'Eins ist alle' : `${w.ein} ist alle`}</button>
       <div class="stepper"><button class="round" aria-label="Weniger">${icon('minus')}</button><small>Anzahl ändern</small><button class="round" aria-label="Mehr">${icon('plus')}</button></div>
       <ul class="rows facts-list">
+        <li><button class="row" data-do="rest"><span>Restmenge</span><b>${restText(g, now)}</b><i class="chev right"></i></button></li>
         ${g.use ? `<li class="row"><span>Reicht noch</span><b>${esc(lastsText(daysLeft(state, g)))}</b></li>` : ''}
         <li><button class="row" data-do="name"><span>Name</span><b>${nameHtml(g.name)}</b><i class="chev right"></i></button></li>
         <li><button class="row" data-do="size"><span>${loose ? 'Menge' : `${w.ein === 'Eine' ? 'Eine' : 'Ein'} ${w.one}`}</span><b>${loose ? 'nach Gewicht' : g.size ? showSize(g.size, g.unit) : 'nur zählen'}</b><i class="chev right"></i></button></li>
@@ -360,8 +363,11 @@ function openGood(id, redraw) {
     on('[data-do=remove]', () => { d.close(); remove([`stock:${id}`]); });
     const [less, more] = box.querySelectorAll('.stepper .round');
     const step = n => { change(move({ put: { good: id, amount: loose ? n * 100 : n, unit: pieces || loose, kind: 'count' } })); both(); };
-    // Weniger geht bis zum letzten Rest, ganz leer macht „alle“
-    less.disabled = now <= (loose ? 100 : pieces ? 1 : g.size || 1); less.onclick = () => step(-1); more.onclick = () => step(1);
+    const rest = () => { d.close(); editRest(good, now, redraw, again); };
+    // Weniger geht bis zur letzten Packung, danach fragt es nach der Restmenge. Ganz leer macht „alle“
+    const last = now <= (loose ? 100 : g.size || 1);
+    less.disabled = pieces && now <= 1; less.onclick = () => last && !pieces ? rest() : step(-1); more.onclick = () => step(1);
+    on('[data-do=rest]', rest);
     on('[data-do=list]', () => { addToList(g.name); render(); draw(); });
     on('[data-do=cat]', () => { d.close(); pickCategory(g.cat, cat => set({ cat })); });
     on('[data-do=name]', () => { d.close(); editName(g, name => set({ name }), o => { change({ t: 'good', id, join: o.id }); closeSheet(); redraw(); openGood(o.id, redraw); }); });
@@ -369,6 +375,54 @@ function openGood(id, redraw) {
     on('[data-do=size]', () => { d.close(); editSize(g, set); });
   }
   draw();
+}
+
+/* ---------- Restmenge ---------- */
+const PARTS = [[1, 'Voll'], [.75, '¾'], [.5, '½'], [.25, '¼']];
+export const comma = n => String(Math.round(n * 10) / 10).replace('.', ',');
+export const amountIn = input => input.value.trim() ? Number(input.value.trim().replace(',', '.')) : NaN;
+function restText(g, now) {
+  if (!exact(g)) return inPieces(g) || g.unit === 'lose' ? showSize(now, g.unit) : showStock(g, now);
+  const rest = lastPack(g, now), full = Math.round((now - rest) / g.size) + (rest === g.size);
+  return rest === g.size ? (full > 1 ? 'alle voll' : 'voll') : `${full ? `${full} voll + ` : ''}${showSize(rest, g.unit)}`;
+}
+// Genau eintippen, was noch drin ist oder genommen wurde. Ohne Packungsgröße gibt es nur Bruchteile.
+function editRest(good, now, redraw, again) {
+  const g = good();
+  if (!g) return redraw();
+  const all = !exact(g) && !!g.size, many = !all && now > (g.size || 1), unit = g.unit === 'lose' ? 'g' : g.unit, rest = all ? now : lastPack(g, now);
+  let taken = false;
+  const d = openSheet('Restmenge', `<h2>Wie viel ist noch da?</h2>${many ? '<p class="amounts">In der angebrochenen Packung, volle zählen extra</p>' : ''}<form><div class="fields">
+    ${g.size ? `<div class="field"><span class="what"></span><div class="other exact"><input name="rest" required inputmode="decimal" autocomplete="off" aria-label="Menge in ${unit}" value="${comma(rest)}"><b>${unit}</b></div></div>` : ''}
+    ${all ? '' : `<div class="field parts"><span>${g.size ? 'Oder ungefähr' : 'Ungefähr'}</span><div class="chips">${PARTS.map(([n, label]) => `<button type="button" data-n="${n}">${label}</button>`).join('')}</div></div>`}</div>
+    <p class="wrong" role="alert"></p>${g.size ? '<button class="cta">Speichern</button>' : '<p class="hint">Für Gramm oder Milliliter zuerst eintragen, was eine Packung hat.</p>'}</form>`);
+  const input = $('input', d), form = $('form', d);
+  const save = (n, wrong) => {
+    const g = good();
+    if (!g) { d.close(); return redraw(); }
+    const put = restMove(state, g, n, taken);
+    if (put === undefined) {
+      wrong(taken ? `Es sind nur ${showSize(total(state, g), g.unit)} da.` : all ? 'Bitte eine Zahl eintippen.' : `Eine Packung hat ${showSize(g.size, g.unit)}.`);
+      return;
+    }
+    d.close();
+    if (put && total(state, g) + put.amount <= 0) return used(g, takeAll(state, g, 'out'), redraw);
+    if (put) change(move({ put }));
+    again();
+  };
+  d.querySelectorAll('.parts button').forEach(b => b.onclick = () => {
+    const n = b.dataset.n * (g.size || 1);
+    if (!input) return save(n, () => {});
+    input.value = comma(n); input.focus(); input.select();
+  });
+  form.onsubmit = e => {
+    e.preventDefault();
+    if (input) save(amountIn(input), text => { $('.wrong', d).textContent = amountIn(input) > 0 ? text : 'Bitte eine Zahl eintippen.'; input.focus(); input.select(); });
+  };
+  if (!input) return;
+  const paint = () => { $('.what', d).textContent = taken ? 'So viel wurde genommen' : all ? 'So viel ist noch da' : 'So viel ist noch drin'; if ($('.parts', d)) $('.parts', d).hidden = taken; $('.wrong', d).textContent = ''; };
+  $('.fields', d).prepend(segmented([['', 'Noch da'], ['1', 'Genommen']], '', v => { taken = !!v; input.value = taken ? '' : comma(rest); paint(); input.focus(); input.select(); }, 'Was eintragen?'));
+  paint(); input.focus(); input.select();
 }
 
 // Haltbarkeit: ohne bekannten Kauftag gibt es nichts zu rechnen

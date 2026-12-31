@@ -6,8 +6,8 @@ import { isoMinute } from './data.js';
 import { learn } from './food.js';
 import { redraw } from './keyboard.js';
 import { joined, similar, split } from './names.js';
-import { inPieces, showSize, showStock, total } from './stock-data.js';
-import { alikeChips, change, clean, inStock, myBrands, sameGood, sizeKeys, wireChips } from './stock.js';
+import { filled, inPieces, showSize, showStock, total } from './stock-data.js';
+import { alikeChips, amountIn, change, clean, inStock, myBrands, sameGood, sizeKeys, wireChips } from './stock.js';
 import { newId } from './sync.js';
 import { $, esc, nameHtml, state, save, html, icon, render, segmented, openSheet, pickCategory } from './core.js';
 
@@ -88,12 +88,13 @@ function ask(code, { good, facts, failed }) {
       ${good ? '' : `<div class="field own"><span>Kategorie</span><button type="button" class="choose"><b></b><i class="chev right"></i></button></div>
       <div class="field own"><span>Eine Packung hat</span><div class="other"><input name="size" inputmode="decimal" autocomplete="off" placeholder="egal" aria-label="Menge" value="${f.size ? String(f.size).replace('.', ',') : ''}"></div></div>`}
       <div class="field"><span class="many"></span><div class="stepper"><button type="button" class="round" aria-label="Weniger">${icon('minus')}</button><b class="count" aria-live="polite"></b><button type="button" class="round" aria-label="Mehr">${icon('plus')}</button></div></div>
-      <div class="field fill"><span></span></div><p class="hint sum" role="status"></p></div>
+      <div class="field fill"><span></span><div class="other exact"><input name="rest" inputmode="decimal" autocomplete="off" placeholder="oder genau"><b></b></div></div><p class="hint sum" role="status"></p></div><p class="wrong" role="alert"></p>
       <button class="cta">In den Vorrat</button></form>`);
   const form = $('form', d), el = form.elements;
   const typed = () => clean(joined(el.what.value.trim(), el.brand.value.trim()));
   const typedSize = () => parseFloat((el.size?.value || '').replace(',', '.')) || null;
   const pack = () => !to ? { unit, size: typedSize() } : to.size ? to : { unit: f.unit, size: f.size };
+  const rest = () => pack().size && el.rest.value.trim() ? amountIn(el.rest) || 0 : null;
   const paint = () => {
     if (!good) {
       d.classList.toggle('joining', !!to);
@@ -105,14 +106,18 @@ function ask(code, { good, facts, failed }) {
     $('.count', d).textContent = n;
     $('.fill > span', d).textContent = n > 1 ? 'Und die letzte davon?' : 'Voll oder angebrochen?';
     $('.stepper .round', d).disabled = n < 2;
+    const p = pack(), unitText = p.unit === 'lose' ? 'g' : p.unit;
+    $('.exact', d).hidden = !p.size; $('.exact b', d).textContent = unitText; el.rest.setAttribute('aria-label', `Genauer Inhalt in ${unitText}`);
+    d.querySelectorAll('.fill .seg button').forEach(b => { const on = rest() === null && b.dataset.v === fill; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
     // Bei Teebeuteln, Eiern oder Rollen dazusagen, dass Packungen gemeint sind und wie viele Stück das ergibt
-    const g = pack(), pieces = inPieces(g);
-    $('.many', d).textContent = pieces ? `Wie viele Packungen mit ${showSize(g.size, g.unit)} sind da?` : 'Wie viele sind da?';
-    $('.sum', d).textContent = pieces ? `Zusammen ${showSize(piecesIn(n - 1 + +fill, g), g.unit)}` : '';
+    const pieces = inPieces(p);
+    $('.many', d).textContent = pieces ? `Wie viele Packungen mit ${showSize(p.size, p.unit)} sind da?` : 'Wie viele sind da?';
+    $('.sum', d).textContent = pieces ? `Zusammen ${showSize(filled(p, n, +fill, rest()).amount, p.unit)}` : '';
   };
   const [less, more] = d.querySelectorAll('.stepper .round');
   less.onclick = () => { n--; paint(); }; more.onclick = () => { n = Math.min(99, n + 1); paint(); };
-  $('.fill', d).append(segmented(FILL, fill, v => { fill = v; paint(); }, 'Füllstand'));
+  $('.fill > span', d).after(segmented(FILL, fill, v => { fill = v; el.rest.value = ''; paint(); }, 'Füllstand'));
+  el.rest.oninput = paint;
   if (!good) {
     $('.other', d).append(segmented([['g', 'g'], ['ml', 'ml'], ['Stück', 'Stück']], unit, v => { unit = v; redraw(); paint(); }, 'Einheit'));
     sizeKeys(el.size, () => unit);
@@ -127,13 +132,17 @@ function ask(code, { good, facts, failed }) {
     const size = !to && el.size?.value ? parseFloat(el.size.value.replace(',', '.')) : null;
     if (!to && !el.what.value.trim()) return el.what.focus();
     if (size !== null && !(size > 0 && size <= 1e5)) return el.size.focus();
-    const last = enter(code, { to, name: to ? '' : typed(), scanned: facts && name, cat: cat || 'sonstiges', unit: size ? unit : '', size, found: f, amount: n - 1 + +fill });
+    const left = rest();
+    if (left !== null && !(left > 0 && left <= pack().size)) {
+      $('.wrong', d).textContent = `Eine Packung hat ${showSize(pack().size, pack().unit)}.`;
+      el.rest.focus(); el.rest.select(); return;
+    }
+    const last = enter(code, { to, name: to ? '' : typed(), scanned: facts && name, cat: cat || 'sonstiges', unit: size ? unit : '', size, found: f, n, fill: +fill, rest: left });
     d.close(); render(); openScan(last);
   };
 }
 
-const piecesIn = (amount, g) => Math.max(1, Math.round(amount * g.size));
-function enter(code, { to, name, scanned, cat, unit, size, found, amount }) {
+function enter(code, { to, name, scanned, cat, unit, size, found, n, fill, rest }) {
   const changes = [], g = to ? { ...to } : { id: newId(), name, unit, size };
   if (!to) changes.push({ t: 'good', id: g.id, put: { name, cat, unit, size } });
   else {
@@ -147,8 +156,8 @@ function enter(code, { to, name, scanned, cat, unit, size, found, amount }) {
   }
   if (state.known[codeId(code)] !== g.id) changes.push({ t: 'name', id: codeId(code), put: { good: g.id } });
   // Ohne Tag: seit wann es da ist, weiß niemand, also rechnet die App daraus auch keine Haltbarkeit
-  const move = newId(), pieces = inPieces(g);
-  changes.push({ t: 'move', id: move, put: { good: g.id, amount: pieces ? piecesIn(amount, g) : amount, unit: pieces, kind: 'add' } });
+  const move = newId();
+  changes.push({ t: 'move', id: move, put: { good: g.id, ...filled(g, n, fill, rest), kind: 'add' } });
   change(...changes);
   const now = state.goods.find(x => x.id === g.id)?.name || g.name;
   learn(state.words, now, { now: isoMinute(new Date()) });

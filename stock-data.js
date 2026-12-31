@@ -116,6 +116,22 @@ export function takeAll(db, g, kind = 'empty') {
   const now = total(db, g);
   return now ? { id: sameId(g.id, lastId(db, g), 'all'), put: { good: g.id, amount: -now, unit: !!g.size, kind } } : null;
 }
+// Was in der angebrochenen Packung ist, ohne angebrochene der Inhalt einer vollen
+export const lastPack = (g, now) => now ? round(now - (Math.ceil(round(now / per(g))) - 1) * per(g)) : 0;
+const whole = g => inPieces(g) || g.unit === 'lose'; // hier zählt der ganze Bestand, nicht die letzte Packung
+// Genaue Restmenge: n ist noch drin, mit taken: n wurde genommen. null = nichts zu ändern, undefined = geht nicht
+export function restMove(db, g, n, taken = false) {
+  const now = total(db, g), rest = whole(g) ? now : lastPack(g, now);
+  if (taken ? !(n > 0 && n <= now) : !(n >= 0 && n <= (whole(g) ? 1e5 : per(g)))) return undefined;
+  const amount = round(taken ? -n : n - rest);
+  return amount ? { good: g.id, amount, unit: !!g.size, kind: 'count' } : null;
+}
+// Beim Scannen: count Packungen, die letzte zu einem Bruchteil (fill) oder mit genau rest darin
+export function filled(g, count, fill, rest = null) {
+  if (g.size && rest !== null) return { amount: round((count - 1) * g.size + rest), unit: true };
+  const packs = count - 1 + fill;
+  return inPieces(g) ? { amount: Math.max(1, Math.round(packs * g.size)), unit: true } : { amount: packs, unit: false };
+}
 // Falsch eingetragen: von Hand oder per Scan Eingetragenes verschwindet ganz, sonst hielte es die App für einen Einkauf und
 // lernte daraus. Was dann noch da ist (von Bons), wird ausgebucht. undo stellt alles in der alten Reihenfolge wieder her.
 export function removeGood(db, g, newId, day) {
