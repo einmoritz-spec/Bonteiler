@@ -93,7 +93,7 @@ function merge(db, from, to) {
 export const inPieces = g => g.unit === 'Stück' && !!g.size;
 // Haken beide denselben Becher ab, ohne voneinander zu wissen, entsteht aus demselben Stand
 // dieselbe Nummer. Deshalb zählt er einmal.
-function stableId(kind, ...parts) {
+export function stableId(kind, ...parts) {
   let a = 0xdeadbeef, b = 0x41c6ce57;
   for (const ch of parts.join('|')) { const c = ch.codePointAt(0); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
   return `${kind}-` + [a, b, a ^ (b >>> 13), b ^ (a >>> 16)].map(x => (x >>> 0).toString(16).padStart(8, '0')).join('').slice(0, 28);
