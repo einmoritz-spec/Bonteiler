@@ -44,7 +44,7 @@ export function backupStatus() {
   return `Zuletzt am ${fmtDate(info.at, { day: 'numeric', month: 'short' })}${n ? ` · ${plural(n, 'Bon', 'Bons')} neu` : ''}`;
 }
 
-// Schmale Zeile für die Startseite, null solange nichts ansteht
+// Schmale Zeile für den Bereich Bons, null solange nichts ansteht
 export function backupHint() {
   const info = read();
   if (!due(state.bons, info, today())) return null;
@@ -61,12 +61,12 @@ export function backupHint() {
 
 // Android teilt keine .json-Dateien, deshalb geht die Sicherung dort als .txt hinaus
 export function backup() {
-  const text = JSON.stringify(state, null, 1), ids = state.bons.map(b => b.id), name = `bonteiler-${today()}`;
+  const text = JSON.stringify(state, null, 1), ids = state.bons.map(b => b.id), name = `vorrat-${today()}`;
   const file = new File([text], `${name}.txt`, { type: 'text/plain' });
   const download = () => { saveFile(text, `${name}.json`); markSaved(ids); };
   if (!navigator.canShare?.({ files: [file] })) return download();
 
-  const d = openSheet('Bons sichern', `<h2>Bons sichern</h2><ul class="card rows">
+  const d = openSheet('Bons sichern', `<h2>Bons sichern</h2><ul class="rows">
     <li><button class="row" data-do="share"><span class="well">${icon('up', 20)}</span><span class="grow"><b>Teilen</b><small>Zum Beispiel in Google Drive. Bleibt erhalten, wenn das Gerät weg ist.</small></span></button></li>
     <li><button class="row" data-do="file"><span class="well">${icon('save', 20)}</span><span class="grow"><b>Auf diesem Gerät speichern</b><small>Landet in den Downloads</small></span></button></li></ul>`);
   $('[data-do=file]', d).onclick = () => { d.close(); download(); };

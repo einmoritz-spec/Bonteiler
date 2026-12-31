@@ -1,17 +1,18 @@
-const VERSION = 'bonteiler-1798534418';
+const VERSION = 'bonteiler-1798714719';
 // Texterkennung (21 MB): erst beim ersten Foto geladen und über Updates hinweg behalten.
 // Nur erhöhen, wenn sich etwas in vendor/ocr ändert.
 const OCR = 'bonteiler-ocr-1';
-const FILES = ['./', 'index.html', 'style.css', 'app.js', 'core.js', 'pages.js', 'list.js', 'data.js', 'categories.js', 'parser.js', 'reader.js', 'receipt.js', 'rows.js', 'ocr-worker.js', 'version.js', 'manifest.webmanifest',
-  'backup.js', 'vendor/inter.woff2', 'vendor/pdf.min.mjs', 'vendor/pdf.worker.min.mjs', 'icons/bon-192.png', 'icons/bon-512.png'];
+const FILES = ['./', 'index.html', 'style.css', 'app.js', 'core.js', 'pages.js', 'list.js', 'stock.js', 'data.js', 'categories.js', 'parser.js', 'reader.js', 'receipt.js', 'rows.js', 'ocr-worker.js', 'version.js', 'manifest.webmanifest',
+  'backup.js', 'vendor/inter.woff2', 'vendor/pdf.min.mjs', 'vendor/pdf.worker.min.mjs', 'icons/vorrat-192.png', 'icons/vorrat-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
+  // Nur eigene Speicher aufräumen: der Trainingsplan liegt unter derselben Adresse
   e.waitUntil(caches.keys().then(keys => Promise.all(
-    keys.filter(k => k !== VERSION && k !== OCR && k !== 'share-inbox').map(k => caches.delete(k))
+    keys.filter(k => k.startsWith('bonteiler-') && k !== VERSION && k !== OCR).map(k => caches.delete(k))
   )).then(() => self.clients.claim()));
 });
 

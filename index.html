@@ -2,24 +2,25 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#DEE2DE">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="Bonteiler">
-<title>Bonteiler</title>
+<meta name="apple-mobile-web-app-title" content="Vorrat">
+<title>Vorrat</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/bon-192.png" type="image/png">
-<link rel="apple-touch-icon" href="icons/bon-180.png">
+<link rel="icon" href="icons/vorrat-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/vorrat-180.png">
 <script>
-// Hell/Dunkel vor dem ersten Zeichnen setzen, damit nichts aufblitzt
+// Stil und Farbe vor dem ersten Zeichnen setzen, damit nichts aufblitzt
 (function () {
   var dark = matchMedia('(prefers-color-scheme: dark)');
   window.applyTheme = function () {
-    var t; try { t = localStorage.getItem('bonteiler-theme'); } catch (e) {}
+    var t, flat; try { t = localStorage.getItem('bonteiler-theme'); flat = localStorage.getItem('vorrat-stil') === 'flach'; } catch (e) {}
     t = t || (dark.matches ? 'dark' : 'light');
     document.documentElement.dataset.theme = t;
-    document.querySelector('meta[name=theme-color]').content = t === 'dark' ? '#232529' : '#DEE2DE';
+    document.documentElement.dataset.style = flat ? 'flach' : 'weich';
+    document.querySelector('meta[name=theme-color]').content = flat ? (t === 'dark' ? '#141517' : '#FAFAF8') : t === 'dark' ? '#232529' : '#DEE2DE';
   };
   dark.addEventListener('change', window.applyTheme);
   window.applyTheme();
@@ -32,7 +33,7 @@
   <button id="back" class="round hidden" aria-label="Zurück">
     <svg class="ic" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg>
   </button>
-  <h1 id="title">Bonteiler</h1>
+  <div class="grow"><h1 id="title">Vorrat</h1><small id="sub"></small></div>
   <div id="actions"></div>
 </header>
 
