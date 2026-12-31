@@ -243,6 +243,17 @@ main > h2 + .seg { margin-top: 0; }
 .sheet-actions .quiet { flex: 1; margin: 0; text-align: center; padding: 14px 8px; }
 #sheet .empty { margin: 4px 12px; }
 
+.by { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--spot); color: var(--muted); font-style: normal; font-size: 12px; font-weight: 600; }
+
+/* ---------- Gemeinsam nutzen ---------- */
+.field .letter { width: 72px; text-align: center; text-transform: uppercase; }
+.field .code { text-transform: uppercase; letter-spacing: .06em; }
+.offer { padding: 24px 16px; margin-bottom: 20px; border-radius: 32px; background: var(--dip); box-shadow: var(--press); text-align: center; }
+.offer b { display: block; margin: 8px 0; font-size: clamp(22px, 7vw, 28px); letter-spacing: .03em; user-select: all; -webkit-user-select: all; }
+.wrong { margin: 0 6px 14px; color: var(--accent-ink); font-size: 14px; font-weight: 600; }
+.wrong:empty { display: none; }
+.cta:disabled { opacity: .6; cursor: default; }
+
 /* ---------- Auswertung ---------- */
 .period { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
 .period b { font-size: 15px; }
