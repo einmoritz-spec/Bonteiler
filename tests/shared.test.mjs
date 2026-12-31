@@ -386,6 +386,17 @@ test('Ablauf: eigene Tage werden geprüft, gespeichert und gehen an beide', asyn
   await w.a.tell({ changes: [{ n: n(), t: 'good', id: 'thing-000', set: { keep: null, open: null } }] });
   assert.equal(w.b.s.last('stock')[0].keep, null);
 });
+test('Ort: wird geprüft, gespeichert, geht an beide und überlebt andere Änderungen', async t => {
+  for (const ok of ['gefrier', null]) assert.ok(valid({ t: 'good', id: 'listed-1', set: { place: ok } }));
+  for (const bad of ['', 'Kühl', 3, 'x'.repeat(21)]) assert.ok(!valid({ t: 'good', id: 'listed-1', set: { place: bad } }));
+  const w = await pantry(t, [['Brot', 'brot', null]]), set = values => w.a.tell({ changes: [{ n: n(), t: 'good', id: 'thing-000', set: values }] });
+  assert.ok(!('place' in (await w.open(w.b)).s.last('stock')[0]));
+  await set({ place: 'gefrier' }); await set({ name: 'Vollkornbrot', keep: 30 });
+  assert.equal(w.b.s.last('stock')[0].place, 'gefrier');
+  assert.equal((await w.open(w.b)).s.last('stock')[0].place, 'gefrier');
+  await set({ place: null });
+  assert.ok(!(await w.open(w.b)).s.last('stock')[0].place);
+});
 test('Ablauf: Kauftage kommen auch an, wenn nur die letzten Bewegungen mitgehen', async t => {
   const { due } = await import('../keep-data.js');
   const w = await pantry(t, [['Skyr', 'milch', 400]]);

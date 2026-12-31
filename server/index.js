@@ -39,6 +39,7 @@ const GOOD = {
   keep: v => isDays(v, 0),
   open: v => isDays(v, 1),
   portion: v => v === null || (typeof v === 'number' && v > 0 && v <= 1e5),
+  place: v => v === null || (typeof v === 'string' && /^[a-z]{2,20}$/.test(v)),
 };
 const MOVE = {
   good: v => isId(v),
@@ -109,6 +110,7 @@ export class House extends DurableObject {
       CREATE TABLE IF NOT EXISTS push (device TEXT PRIMARY KEY, endpoint TEXT, p256dh TEXT, auth TEXT);
       CREATE TABLE IF NOT EXISTS life (good TEXT PRIMARY KEY, keep INTEGER, open INTEGER);
       CREATE TABLE IF NOT EXISTS portion (good TEXT PRIMARY KEY, amount REAL);
+      CREATE TABLE IF NOT EXISTS places (good TEXT PRIMARY KEY, place TEXT);
       CREATE TABLE IF NOT EXISTS told (good TEXT PRIMARY KEY, day TEXT);
       CREATE INDEX IF NOT EXISTS moves_good ON moves (good, nr);
       CREATE INDEX IF NOT EXISTS moves_nr ON moves (nr);`);
@@ -232,6 +234,7 @@ export class House extends DurableObject {
         g.id, g.name, g.cat, g.unit, g.size, g.nr, g.gone ? 1 : 0, g.into || null);
       if ('keep' in g || 'open' in g) this.sql.exec('INSERT OR REPLACE INTO life VALUES (?, ?, ?)', g.id, g.keep ?? null, g.open ?? null);
       if ('portion' in g) this.sql.exec('INSERT OR REPLACE INTO portion VALUES (?, ?)', g.id, g.portion);
+      if ('place' in g) this.sql.exec('INSERT OR REPLACE INTO places VALUES (?, ?)', g.id, g.place);
     }
     for (const m of done.moves) this.sql.exec('INSERT OR REPLACE INTO moves VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
       m.id, m.good, m.amount, +m.unit, m.kind, m.day || '', m.by, m.nr, m.gone ? 1 : 0);
@@ -319,8 +322,8 @@ export class House extends DurableObject {
       ({ ...r, done: !!done, ...(gone && { gone: true }), ...(into_id && { into: into_id }) }));
   }
   goods() {
-    return this.sql.exec('SELECT goods.*, life.keep, life.open, portion.amount AS portion FROM goods LEFT JOIN life ON life.good = goods.id LEFT JOIN portion ON portion.good = goods.id ORDER BY nr').toArray().map(({ into_id, gone, keep, open, portion, ...g }) =>
-      ({ ...g, start: 0, ...(keep !== null && { keep }), ...(open !== null && { open }), ...(portion !== null && { portion }), ...(gone && { gone: true }), ...(into_id && { into: into_id }) }));
+    return this.sql.exec('SELECT goods.*, life.keep, life.open, portion.amount AS portion, places.place FROM goods LEFT JOIN life ON life.good = goods.id LEFT JOIN portion ON portion.good = goods.id LEFT JOIN places ON places.good = goods.id ORDER BY nr').toArray().map(({ into_id, gone, keep, open, portion, place, ...g }) =>
+      ({ ...g, start: 0, ...(keep !== null && { keep }), ...(open !== null && { open }), ...(portion !== null && { portion }), ...(place !== null && { place }), ...(gone && { gone: true }), ...(into_id && { into: into_id }) }));
   }
   names() { return Object.fromEntries(this.sql.exec('SELECT * FROM names').toArray().map(r => [r.id, r.good])); }
   moves(where, id) {
