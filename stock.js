@@ -1,12 +1,13 @@
 // Vorrat: was zu Hause ist, Minus für „eins ist alle“, das Artikelblatt und das Einbuchen von Bons
 import { CATEGORIES, CAT, norm, guessCategory } from './categories.js';
 import { isoDay, shopOf } from './data.js';
-import { changeStock, total, findGood, movesOf, takeOne, takeAll, inPieces, packWord, showStock, showSize, bars, sizeFrom, asChanges, bookBon, unbook, pastOf, linesOf, nameId } from './stock-data.js';
+import { changeStock, total, findGood, movesOf, takeOne, takeAll, inPieces, packWord, showStock, showSize, bars, sizeFrom, asChanges, bookBon, unbook, pastOf, linesOf, nameId, unsure } from './stock-data.js';
 import { daysLeft, lastsText, learn, runsDown, tick } from './use-data.js';
 import { home, send, sharedStock, newId } from './sync.js';
-import { $, esc, state, save, catOf, icon, html, group, register, render, searchField, segmented, toast, openSheet, closeSheet, pickCategory, fmtDate } from './core.js';
+import { $, esc, state, save, catOf, icon, html, group, register, render, searchField, segmented, toast, openSheet, closeSheet, pickCategory, fmtDate, paired } from './core.js';
 import { ownKeys, setupKeys, redraw as redrawKeys } from './keyboard.js';
 import { openAdd, addToList, onList, foodNames } from './list.js';
+import { hint } from './remind.js';
 
 export const today = () => isoDay(new Date());
 export const loadStock = db => { state.goods = db.goods; state.moves = db.moves; state.known = db.known; };
@@ -31,7 +32,7 @@ export function runDown() {
     if (c) changeStock(state, c);
   }
 }
-const guessed = g => runsDown(g) && ['use', 'out', 'eat'].includes(movesOf(state, g).at(-1)?.kind) && movesOf(state, g).some(m => m.kind === 'use');
+const guessed = g => runsDown(g) && ['use', 'out', 'eat', 'enough'].includes(movesOf(state, g).at(-1)?.kind) && movesOf(state, g).some(m => m.kind === 'use');
 const stockText = (g, now) => (guessed(g) ? 'etwa ' : '') + showStock(g, now);
 const move = m => ({ t: 'move', id: m.id || newId(), put: { ...m.put, day: today() } });
 export const stockChanges = (db = state) => asChanges(db, newId, today());
@@ -171,14 +172,27 @@ function used(g, m, after = () => {}) {
 
 const tubes = (g, now, big = '') => `<span class="packs ${big}" aria-hidden="true">${bars(g, now).map(f => `<i><b style="height:${Math.max(12, Math.round(f * 100))}%"></b></i>`).join('')}</span>`;
 
+function stillThere(g, redraw) {
+  const card = html(`<div class="card remind low still"><div class="row"><span class="well">${icon(CAT[g.cat].id, 21)}</span><span class="grow"><b>${esc(g.name)}</b><small>noch da?</small></span></div>
+    <button class="soft">Ja</button><button class="soft">Alle</button></div>`);
+  const [yes, no] = card.querySelectorAll('.soft');
+  yes.onclick = () => { // eine Bewegung um null: ab heute zählen die 10 Tage neu, auch auf dem anderen Handy
+    const m = move({ put: { good: g.id, amount: 0, unit: false, kind: 'count' } });
+    change(m); redraw();
+    toast(`${g.name}: noch da`, { label: 'Rückgängig', fn: () => { change({ t: 'move', id: m.id, drop: true }); redraw(); } });
+  };
+  no.onclick = () => used(g, takeAll(state, g), redraw);
+  return card;
+}
+
 /* ---------- Bereich ---------- */
 let query = '';
-register('stock', el => {
+register('stock', (el, _, setSub) => {
   const box = html('<div></div>');
   const redraw = () => {
     if (!box.isConnected) return render();
     draw();
-    $('#sub').textContent = count();
+    setSub(count());
   };
   const items = () => state.goods.filter(g => !g.gone).map(g => ({ g, now: total(state, g) })).filter(x => x.now);
   const count = () => { const n = items().length; return n ? `${n} Artikel` : ''; };
@@ -188,6 +202,8 @@ register('stock', el => {
     box.innerHTML = '';
     if (!all.length) return box.append(html(`<div class="empty">${icon('stock', 34)}<p>Noch leer.<br>Mit dem Plus kommt etwas dazu.</p></div>`));
     if (!hits.length) return box.append(html('<p class="empty">Nicht im Vorrat.</p>'));
+    const g = !q && !(paired() && hint()) && unsure(state, today()); // nie zwei Fragen auf einmal
+    if (g) box.append(stillThere(g, redraw));
     for (const c of CATEGORIES) {
       const rows = hits.filter(x => (CAT[x.g.cat] ? x.g.cat : 'sonstiges') === c.id).sort((a, b) => a.g.name.localeCompare(b.g.name, 'de'));
       if (rows.length) box.append(group(`vorrat-${c.id}`, c.id, c.name, rows.map(row), !!q)); // die Suche zeigt auch Zugeklapptes
@@ -211,9 +227,10 @@ const DID = { buy: 'gekauft', add: 'dazu', out: 'alle', empty: 'alles leer', cou
 function lastMove(g) {
   const m = movesOf(state, g).findLast(m => DID[m.kind]);
   if (!m) return '';
+  const when = m.day === today() ? 'heute' : m.day ? fmtDate(m.day, { day: 'numeric', month: 'short' }) : '';
+  if (!m.amount) return `noch da, ${when}`;
   const n = Math.abs(m.amount).toLocaleString('de-DE', { maximumFractionDigits: 2 });
   const what = m.kind === 'empty' ? '' : m.unit ? `${showSize(Math.abs(m.amount), g.unit)} ` : `${m.kind === 'count' ? (m.amount < 0 ? '−' : '+') : ''}${n} `;
-  const when = m.day === today() ? 'heute' : m.day ? fmtDate(m.day, { day: 'numeric', month: 'short' }) : '';
   return `${what}${DID[m.kind]}${when ? `, ${when}` : ''}`;
 }
 

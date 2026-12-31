@@ -452,8 +452,19 @@ body:has(#bar, #tabs) #busy { bottom: calc(env(safe-area-inset-bottom) + 112px);
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } #sheet { animation: none; } }
 
+/* ---------- Liste und Vorrat nebeneinander ---------- */
+main.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(36px, 5vw, 72px); align-items: start; max-width: 1120px; padding-top: calc(env(safe-area-inset-top) + 26px); }
+body:has(main.pair) header { position: absolute; left: 0; right: 0; max-width: 1120px; background: none; pointer-events: none; }
+body:has(main.pair) header .grow { visibility: hidden; }
+body:has(main.pair) #actions { pointer-events: auto; }
+.head { display: flex; flex-direction: column; min-height: 62px; margin-bottom: 14px; padding-right: 60px; }
+.head h2 { margin: 0; font-size: 29px; font-weight: 700; letter-spacing: -.03em; line-height: 1.2; color: var(--text); }
+.head small { margin-top: 3px; font-size: 14px; }
+#tabs.wide .pill button { width: auto; min-width: 88px; padding: 0 20px; }
+
 /* ---------- Erinnern ---------- */
 .remind.low { gap: 4px; margin: 4px 0 20px; padding: 0 2px 0 16px; }
+.remind.low.still { margin-top: 16px; padding-right: 14px; }
 .remind.low .row { gap: 12px; }
 .remind.low small { text-wrap: balance; }
 .remind.low .soft { padding: 0 14px; }

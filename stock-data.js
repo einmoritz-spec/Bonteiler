@@ -126,6 +126,13 @@ export function asChanges(db, newId, day) {
   }).concat(names.filter(([, g]) => ids.has(g)).map(([id, g]) => ({ t: 'name', id, put: { good: ids.get(g) } })));
 }
 
+// „Noch da?“: Frisches, das sich 10 Tage nicht bewegt hat, das Älteste zuerst
+const FRESH = ['obst', 'brot', 'milch', 'fleisch'];
+export function unsure(db, today) {
+  const old = db.goods.filter(g => !g.gone && FRESH.includes(g.cat) && total(db, g)).map(g => ({ g, day: movesOf(db, g).map(m => m.day || '').sort().at(-1) }));
+  return old.filter(x => x.day && Date.parse(today) - Date.parse(x.day) >= 10 * 864e5).sort((a, b) => a.day.localeCompare(b.day))[0]?.g || null;
+}
+
 /* ---------- Bons ---------- */
 // Essen gehen, Tanken, Kleidung und Baumarkt füllen keinen Vorrat. Von Hand geht es über das Menü des Bons.
 const ELSEWHERE = /restaurant|ristorante|trattoria|osteria|pizz|caf[eé]|bistro|imbiss|gasthaus|gasthof|brauhaus|biergarten|d[oö]ner|kebab|sushi|burger|mcdonald|kfc|subway|starbucks|nordsee|hotel|kantine|mensa|kino|tankstelle|^(aral|shell|esso|total|jet|agip|hem|avia|h&m|c&a|zara|primark|kik|takko|ernsting.*|decathlon|toom|obi|hornbach|bauhaus|hagebau|hellweg|dehner|ikea|mediamarkt|saturn|thalia|depot|butlers)$/i;

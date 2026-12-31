@@ -3,7 +3,7 @@ import { home, newId, pushKey, setPush } from './sync.js';
 import { daysLeft, enough, lastsText, low } from './use-data.js';
 import { change, today } from './stock.js';
 import { total } from './stock-data.js';
-import { $, esc, state, icon, html, render, toast, openTab } from './core.js';
+import { $, esc, state, icon, html, render, toast, openTab, switchRow } from './core.js';
 import { addToList, onList } from './list.js';
 
 const running = () => state.goods.filter(g => low(state, g, today()) && !onList(g.name)).sort((a, b) => daysLeft(state, a) - daysLeft(state, b));
@@ -43,16 +43,8 @@ export function answered() {
 const able = () => 'PushManager' in window && 'Notification' in window && 'serviceWorker' in navigator;
 export function reminderRow() {
   if (!home || !able()) return null;
-  const on = !!home.push && Notification.permission === 'granted';
-  const li = html(`<ul class="rows"><li><button class="row" role="switch" aria-checked="${on}"><span class="well">${icon('bell', 20)}</span><span class="grow"><b>Ans Nachkaufen erinnern</b><small>Um 18 Uhr, wenn Drogerie oder Haushalt knapp wird</small></span><i class="switch"></i></button></li></ul>`);
-  const b = $('button', li);
-  b.onclick = async () => {
-    b.disabled = true;
-    try { await (b.getAttribute('aria-checked') === 'true' ? turnOff() : turnOn()); } catch (e) { toast(e.message); }
-    b.disabled = false;
-    b.setAttribute('aria-checked', !!home?.push && Notification.permission === 'granted');
-  };
-  return li;
+  return switchRow('bell', 'Ans Nachkaufen erinnern', 'Um 18 Uhr, wenn Drogerie oder Haushalt knapp wird',
+    () => !!home?.push && Notification.permission === 'granted', on => on ? turnOn() : turnOff());
 }
 async function turnOn() {
   if (await Notification.requestPermission() !== 'granted') throw new Error('Benachrichtigungen sind für Vorrat gesperrt. Erlaube sie in den Einstellungen des Handys.');

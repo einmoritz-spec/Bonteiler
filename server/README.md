@@ -3,6 +3,7 @@
 Ein Cloudflare Worker mit dem Namen `vorrat`. Er besteht aus `server/index.js`, `server/push.js` und den gemeinsamen Regeln `list-data.js`, `use-data.js` und `stock-data.js` (davon nur der Teil bis „Minus und Anzahl“), ohne Bibliotheken und ohne Build-Schritt.
 
 - `House`: ein Durable Object je Haushalt mit Liste, Vorrat, Bonnamen und Geräten. Es lernt den Verbrauch, zählt Drogerie und Haushalt herunter und schickt um 18 Uhr höchstens eine Benachrichtigung am Tag, verschlüsselt über den Zustelldienst des Browsers. Von Bons kommen nur Artikel, Menge und Tag an, Laden und Bonname nur als Prüfsumme, Beträge gar nicht. Zugänge sind nur als Prüfsumme gespeichert.
+- Täglich um 18 Uhr fasst `fold()` je Artikel zusammen, was älter als ein Jahr ist. Bestand und die letzten fünf Einkäufe bleiben.
 - `Door`: ein Durable Object für Kopplungscodes (10 Minuten, einmal) und die Bremse gegen Ausprobieren. Hier liegt auch der Ausweis für Benachrichtigungen, den der Server beim ersten Bedarf selbst erzeugt.
 - `ORIGIN`: die einzige Adresse, von der Anfragen angenommen werden (`https://einmoritz-spec.github.io`).
 

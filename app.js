@@ -1,6 +1,6 @@
 import { nameKey } from './parser.js';
 import { VERSION } from './version.js';
-import { $, esc, euro, fmtDate, plural, state, save, sortBons, herShare, setSettled, icon, go, back, start, render, refresh, register, route, openTab, html, segmented, toast, bonRow, openSheet, closeSheet } from './core.js';
+import { $, esc, euro, fmtDate, plural, state, save, sortBons, herShare, setSettled, icon, go, back, start, render, refresh, register, route, openTab, html, segmented, switchRow, bonsShown, showBons, toast, bonRow, openSheet, closeSheet } from './core.js';
 import { productId, shopOf, isoDay } from './data.js';
 import { sameBon, adoptKnown } from './receipt.js';
 import { readFile, isPdf, isImage, release } from './reader.js';
@@ -414,8 +414,9 @@ register('settings', el => {
   const share = html(`<ul class="rows"><li><button class="row"><span class="well">${icon('people', 20)}</span><span class="grow"><b>Gemeinsam nutzen</b><small>${esc(shareStatus())}</small></span><i class="chev right"></i></button></li></ul>`);
   $('button', share).onclick = () => go('share');
   el.append(html('<h2>Gemeinsam</h2>'), share);
-  const remind = reminderRow();
-  if (remind) el.append(remind);
+  const app = html('<ul class="rows"></ul>');
+  app.append(...[reminderRow(), switchRow('receipt', 'Bons anzeigen', 'Der Bereich für Kassenbons und Beträge', bonsShown, showBons)].filter(Boolean));
+  el.append(html('<h2>App</h2>'), app);
   el.append(html(`<h2>Daten</h2>`));
   const card = html(`<ul class="rows">
     <li><button class="row" id="export"><span class="well">${icon('save', 20)}</span><span class="grow"><b>Sichern</b><small>${backupStatus()}</small></span></button></li>
@@ -448,7 +449,7 @@ $('#jsonFile').onchange = async e => {
     markLoaded(data.bons);
     sortBons();
     save(); render();
-    toast(`${neu.length} Bons geladen`);
+    toast(neu.length ? `${plural(neu.length, 'Bon', 'Bons')} geladen` : 'Sicherung geladen');
   } catch { toast('Datei nicht lesbar'); }
 };
 

@@ -21,7 +21,16 @@ function write() {
 // Vorrat und Trainingsplan können gleichzeitig offen sein: vor jedem Schreiben den Stand des anderen übernehmen
 function reread() {
   const h = stored && read();
-  if (h && h.token === home?.token) home = h;
+  if (h && h.token === home?.token) { home = h; return mend(); }
+}
+// Dabei kann eine App die andere mit einem alten Stand überschreiben. Was von hier kommt, weiß dieses Fenster besser:
+// Unbestätigtes bleibt vorgemerkt, Bestätigtes bleibt weg. Liefert, ob etwas zu berichtigen war.
+const own = new Map(), done = new Set();
+function mend() {
+  const there = new Set(home.wait.map(c => c.n)), lost = [...own.values()].filter(c => !there.has(c.n));
+  const wait = home.wait.filter(c => !done.has(c.n)).concat(lost), changed = lost.length > 0 || wait.length !== home.wait.length;
+  home.wait = wait;
+  return changed;
 }
 export const newId = () => [...crypto.getRandomValues(new Uint8Array(10))].map(b => b.toString(16).padStart(2, '0')).join('');
 export const online = () => ws?.readyState === 1;
@@ -41,7 +50,9 @@ export function sharedStock() {
 }
 export function send(changes) {
   reread();
-  home.wait.push(...changes.map(c => ({ n: newId(), ...c })));
+  const mine = changes.map(c => ({ n: newId(), ...c }));
+  mine.forEach(c => own.set(c.n, c));
+  home.wait.push(...mine);
   write(); flush(); connect();
 }
 function flush() {
@@ -92,7 +103,7 @@ export function leave() {
   removeDevice(home.me);
   forget();
 }
-function forget() { disconnect(); home = null; write(); }
+function forget() { disconnect(); own.clear(); home = null; write(); }
 
 /* ---------- Verbindung ---------- */
 function disconnect() {
@@ -142,9 +153,10 @@ function take(m) {
   }
   if (m.ok) {
     const ok = new Set(m.ok);
+    m.ok.forEach(n => { done.add(n); own.delete(n); });
     home.wait = home.wait.filter(c => !ok.has(c.n));
     // Der Server hat Einträge zusammengelegt: wartende Änderungen meinen jetzt den gemeinsamen
-    for (const c of home.wait) {
+    for (const c of new Set([...home.wait, ...own.values()])) {
       c.id = m.alias[c.id] || c.id;
       if (c.put?.good) c.put.good = m.alias[c.put.good] || c.put.good;
       if (c.join) c.join = m.alias[c.join] || c.join;
@@ -165,7 +177,7 @@ if (typeof document !== 'undefined') {
     if (e.key !== KEY) return;
     const old = home;
     home = read();
-    if (old?.token !== home?.token) { disconnect(); connect(); }
+    if (old?.token !== home?.token) { own.clear(); disconnect(); connect(); } else if (home && mend()) write();
     emit(home ? 'list' : 'removed');
   });
 }

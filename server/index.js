@@ -2,8 +2,8 @@
 // House: ein Objekt je Haushalt mit Liste und Geräten. Door: Kopplungscodes und Bremse gegen Ausprobieren.
 import { DurableObject } from 'cloudflare:workers';
 import { change, keyOf, target, visible } from '../list-data.js';
-import { changeStock, movesOf, step, total, KINDS } from '../stock-data.js';
-import { daysLeft, lastsText, learn, low, runsDown, tick } from '../use-data.js';
+import { changeStock, movesOf, stableId, step, total, KINDS } from '../stock-data.js';
+import { daysLeft, lastsText, learn, low, plusDays, runsDown, tick } from '../use-data.js';
 import { newKeys, push, validPush } from './push.js';
 
 const MIN = 60e3, DAY = 24 * 60 * MIN;
@@ -171,10 +171,29 @@ export class House extends DurableObject {
     if (Object.keys(news).length) this.tell(() => news, ws);
   }
 
+  // Was älter als ein Jahr ist, wird je Artikel zu einem Stand. Die letzten fünf Einkäufe bleiben als Kaufverlauf.
+  fold(cut) {
+    for (const g of this.goods().filter(g => !g.gone)) {
+      const all = this.moves('good = ?', g.id), moves = movesOf({ moves: all }, g), end = moves.findIndex(m => !m.day || m.day >= cut);
+      const old = end < 0 ? moves : moves.slice(0, end), last = old.at(-1);
+      if (old.length > 1 || (last && last.kind !== 'level')) {
+        const rest = total({ moves: old }, g);
+        for (const m of old) {
+          if (m.kind === 'buy' || m.kind === 'add') this.sql.exec("UPDATE moves SET kind = 'past' WHERE id = ?", m.id);
+          else this.sql.exec('DELETE FROM moves WHERE id = ?', m.id);
+        }
+        if (rest) this.sql.exec("INSERT INTO moves VALUES (?, ?, ?, 0, 'level', ?, '', ?, 0)", stableId('level', g.id), g.id, rest / (g.size || 1), last.day, last.nr);
+      }
+      this.sql.exec('DELETE FROM moves WHERE good = ? AND gone = 1 AND day < ?', g.id, cut);
+      this.sql.exec("DELETE FROM moves WHERE good = ? AND kind = 'past' AND day < ? AND id NOT IN (SELECT id FROM moves WHERE good = ? AND kind = 'past' AND gone = 0 ORDER BY day DESC LIMIT 5)", g.id, cut, g.id);
+    }
+  }
   // Vorrat: gerechnet wird mit derselben Regel wie in der App, geladen nur, was die Änderung braucht
   stock(goods, c, letter, names) {
     if (c.t === 'good' && c.put && goods.length >= MAX_GOODS) return [];
     if (c.t === 'name' && this.sql.exec('SELECT COUNT(*) AS n FROM names').one().n >= MAX_NAMES) return [];
+    // Ein so alter Einkauf steckt schon im Stand, siehe fold()
+    if (c.t === 'move' && c.put?.kind === 'buy' && c.put.day < plusDays(today(), -365)) c = { ...c, put: { ...c.put, kind: 'past' } };
     const db = {
       goods, known: c.join ? this.names() : {},
       moves: c.t === 'move' ? this.moves('id = ? OR nr = (SELECT MAX(nr) FROM moves)', c.id) : c.join ? this.moves('good = ?', target(goods, c.id)?.id || '') : [],
@@ -213,6 +232,7 @@ export class House extends DurableObject {
   async alarm() {
     if (!this.ready) return;
     await this.ctx.storage.setAlarm(nextEvening(Date.now()));
+    this.fold(plusDays(today(), -365));
     const changed = this.runDown();
     if (changed.length) this.tell(() => ({ stock: changed.map(g => this.shelf(g)) }));
     const to = this.sql.exec('SELECT * FROM push').toArray();

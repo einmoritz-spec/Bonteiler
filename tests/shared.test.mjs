@@ -325,3 +325,23 @@ test('Wecker: beginnt mit der ersten Verbindung und endet mit dem letzten Gerät
   assert.equal(w.house.ctx.alarm, null);
   await w.house.alarm();
 });
+test('Nach einem Jahr: alte Bewegungen werden ein Stand, Bestand und Verbrauch bleiben', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: at('2025-03-01') });
+  const w = await two(), day = d => plusDays('2025-01-01', d);
+  const mv = (id, good, amount, kind, d, unit = false) => ({ n: n(), t: 'move', id, put: { good, amount, kind, unit, day: day(d) } });
+  await w.a.tell({ changes: [{ n: n(), t: 'good', id: 'skyr-0001', put: { name: 'Skyr', cat: 'milch', unit: 'g', size: 400 } }, { n: n(), t: 'good', id: 'reis-0001', put: { name: 'Reis', cat: 'vorrat', unit: '', size: null } },
+    ...[0, 7, 14, 21, 28, 35, 42].map((d, i) => mv(`skyr-buy-${i}`, 'skyr-0001', 2, 'buy', d)), ...[1, 8, 15, 22, 29, 36].map((d, i) => mv(`skyr-out-${i}`, 'skyr-0001', -700, 'eat', d, true)),
+    mv('skyr-neu-1', 'skyr-0001', 1, 'buy', 420), mv('reis-buy-1', 'reis-0001', 1, 'buy', 3), mv('reis-out-1', 'reis-0001', -1, 'out', 9)] });
+  const house = [...w.env.HOUSE.all.values()][0], sum = () => house.goods().map(g => total({ moves: house.moves('good = ?', g.id) }, g)), rows = () => house.moves('1 = ? ORDER BY nr', 1);
+  const before = sum(); assert.deepEqual(before, [7 * 800 - 6 * 700 + 400, 0]);
+  t.mock.timers.setTime(at('2026-03-02')); await house.alarm();
+  assert.deepEqual(sum(), before);
+  assert.deepEqual(rows().filter(m => m.good === 'skyr-0001').map(m => m.kind).sort(), ['buy', 'level', 'past', 'past', 'past', 'past', 'past'].sort());
+  assert.deepEqual(rows().filter(m => m.good === 'reis-0001').map(m => m.kind), ['past']);
+  const once = JSON.stringify(rows()); await house.alarm();
+  assert.equal(JSON.stringify(rows()), once, 'ein zweites Mal ändert nichts');
+  await w.a.tell({ changes: [mv('skyr-buy-0', 'skyr-0001', 3, 'buy', 0), mv('skyr-buy-6', 'skyr-0001', 3, 'buy', 42)] });
+  assert.deepEqual(sum(), before, 'ein alter Bon bucht nicht noch einmal');
+  t.mock.timers.setTime(at('2027-06-01')); await house.alarm();
+  assert.deepEqual(sum(), before, 'der Stand wandert weiter mit');
+});
