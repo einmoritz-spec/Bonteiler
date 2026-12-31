@@ -9,7 +9,7 @@ const SERVER = 'https://vorrat.einmoritz.workers.dev', KEY = 'vorrat-gemeinsam';
 const PING = 25e3, REMOVED = 4001, BATCH = 100;
 
 export let home = read(); // { house, token, me, letter, base, stock, wait, devices } oder null
-let listeners = [], ws = null, sent = new Set(), retry = 0, timer, alive, waitingForCode = null;
+let listeners = [], ws = null, sent = new Set(), retry = 0, timer, alive, waiting = {};
 
 function read() {
   try { const h = JSON.parse(localStorage.getItem(KEY)); return h?.token ? h : null; } catch { return null; }
@@ -70,14 +70,19 @@ export async function pair(letter, code, list, stock) {
   home = { ...access, base: [], stock: [], devices: [], wait: [] };
   send([...list.filter(x => !code || !x.done).map(({ name, qty, done, added }) => ({ id: newId(), put: { name: name.slice(0, 80), qty, done, ...(added && { added }) } })), ...stock]);
 }
-export function requestCode() {
+// Eine Frage an den Server, seine Antwort trägt denselben Namen
+function request(name, value) {
   if (!online()) return Promise.reject(new Error('Keine Verbindung zum Server'));
   return new Promise((resolve, reject) => {
     const t = setTimeout(() => reject(new Error('Keine Antwort vom Server')), 8e3);
-    waitingForCode = m => { clearTimeout(t); waitingForCode = null; resolve(m); };
-    ws.send('{"code":true}');
+    waiting[name] = m => { clearTimeout(t); delete waiting[name]; resolve(m); };
+    ws.send(JSON.stringify({ [name]: value }));
   });
 }
+export const requestCode = () => request('code', true);
+// Benachrichtigungen: Ausweis des Servers holen, Adresse dieses Geräts hinterlegen (null = abmelden)
+export const pushKey = async () => (await request('key', true)).key;
+export const setPush = async to => (await request('push', to)).push;
 export function removeDevice(id) {
   if (!online()) return false;
   ws.send(JSON.stringify({ remove: id }));
@@ -122,8 +127,10 @@ function beat() {
 }
 function take(m) {
   retry = 0;
-  if (m.code) return waitingForCode?.(m);
+  if (m.code) return waiting.code?.(m);
+  if (m.key) return waiting.key?.(m);
   reread();
+  if (m.push !== undefined) { home.push = m.push; if (!m.whole) { write(); return waiting.push?.(m); } }
   if (m.letter) home.letter = m.letter;
   if (m.devices) home.devices = m.devices;
   if (m.list) home.base = m.list;

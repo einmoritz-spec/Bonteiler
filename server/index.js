@@ -1,8 +1,10 @@
 // Der gesamte Server von „Vorrat“ (Cloudflare Worker, siehe server/README.md).
 // House: ein Objekt je Haushalt mit Liste und Geräten. Door: Kopplungscodes und Bremse gegen Ausprobieren.
 import { DurableObject } from 'cloudflare:workers';
-import { change, target, visible } from '../list-data.js';
-import { changeStock, movesOf, step, KINDS } from '../stock-data.js';
+import { change, keyOf, target, visible } from '../list-data.js';
+import { changeStock, movesOf, step, total, KINDS } from '../stock-data.js';
+import { daysLeft, lastsText, learn, low, runsDown, tick } from '../use-data.js';
+import { newKeys, push, validPush } from './push.js';
 
 const MIN = 60e3, DAY = 24 * 60 * MIN;
 const CODE_FOR = 10 * MIN, MAX_DEVICES = 8, MAX_ROWS = 500, MAX_GOODS = 1000, MAX_NAMES = 5000, MAX_CHANGES = 100;
@@ -12,6 +14,12 @@ const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // ohne I, O, 0, 1: 32 Zeich
 const bytes = n => crypto.getRandomValues(new Uint8Array(n));
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 const hash = async s => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
+const berlin = (at, o) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin', ...o }).format(at);
+const today = (at = Date.now()) => berlin(at, { dateStyle: 'short' });
+// Das nächste 18 Uhr in Deutschland, im Sommer 16 und im Winter 17 Uhr Weltzeit
+export function nextEvening(now) {
+  for (let h = Math.floor(now / 36e5) + 1; ; h++) if (berlin(h * 36e5, { hour: '2-digit' }).startsWith('18')) return h * 36e5;
+}
 const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
 
 /* ---------- Eingaben prüfen ---------- */
@@ -72,6 +80,8 @@ export class House extends DurableObject {
       CREATE TABLE IF NOT EXISTS goods (id TEXT PRIMARY KEY, name TEXT, cat TEXT, unit TEXT, size REAL, nr INTEGER, gone INTEGER, into_id TEXT);
       CREATE TABLE IF NOT EXISTS moves (id TEXT PRIMARY KEY, good TEXT, amount REAL, unit INTEGER, kind TEXT, day TEXT, by TEXT, nr INTEGER, gone INTEGER);
       CREATE TABLE IF NOT EXISTS names (id TEXT PRIMARY KEY, good TEXT);
+      CREATE TABLE IF NOT EXISTS push (device TEXT PRIMARY KEY, endpoint TEXT, p256dh TEXT, auth TEXT);
+      CREATE TABLE IF NOT EXISTS told (good TEXT PRIMARY KEY, day TEXT);
       CREATE INDEX IF NOT EXISTS moves_good ON moves (good, nr);
       CREATE INDEX IF NOT EXISTS moves_nr ON moves (nr);`);
   }
@@ -108,7 +118,9 @@ export class House extends DurableObject {
     server.serializeAttachment({ ...device, house });
     this.tidy();
     this.touch(device.id);
-    server.send(JSON.stringify({ me: device.id, letter: device.letter, list: visible(this.rows()), stock: this.goods().filter(g => !g.gone).map(g => this.shelf(g)), names: this.names(), whole: true }));
+    if (!await this.ctx.storage.getAlarm()) await this.ctx.storage.setAlarm(nextEvening(Date.now()));
+    this.runDown();
+    server.send(JSON.stringify({ me: device.id, letter: device.letter, list: visible(this.rows()), stock: this.goods().filter(g => !g.gone).map(g => this.shelf(g)), names: this.names(), push: this.sql.exec('SELECT 1 FROM push WHERE device = ?', device.id).toArray().length > 0, whole: true }));
     this.tell(() => ({ devices: this.devices() }));
     return reply();
   }
@@ -120,6 +132,8 @@ export class House extends DurableObject {
     if (!isObj(m) || !this.known(who.id)) return;
     if (Array.isArray(m.changes)) this.changes(ws, who, m.changes.slice(0, MAX_CHANGES));
     if (m.code) await this.code(ws, who.house);
+    if (m.key) ws.send(JSON.stringify({ key: (await this.env.DOOR.getByName('door').keys()).pub }));
+    if (m.push !== undefined) this.remind(ws, who.id, m.push);
     if (isId(m.remove)) this.remove(m.remove);
   }
   webSocketClose(ws, code) { try { ws.close(code === 1005 || code === 1006 ? 1000 : code); } catch {} }
@@ -173,10 +187,58 @@ export class House extends DurableObject {
     for (const id of done.names) this.sql.exec('INSERT OR REPLACE INTO names VALUES (?, ?)', id, names[id] = db.known[id]);
     return done.goods.map(g => g.id);
   }
-  // Ein Artikel mit seinen letzten Bewegungen und dem Bestand davor
+  // Ein Artikel mit seinen letzten Bewegungen, dem Bestand davor und dem gelernten Verbrauch
   shelf(g) {
-    const moves = movesOf({ moves: this.moves('good = ? AND gone = 0', g.id) }, g), cut = Math.max(0, moves.length - TAIL);
-    return { ...g, start: moves.slice(0, cut).reduce((t, m) => step(t, m, g), 0), moves: moves.slice(cut) };
+    const all = this.moves('good = ? AND gone = 0', g.id), moves = movesOf({ moves: all }, g), cut = Math.max(0, moves.length - TAIL);
+    return { ...g, use: learn(all, g, today()), start: moves.slice(0, cut).reduce((t, m) => step(t, m, g), 0), moves: moves.slice(cut) };
+  }
+
+  /* Erinnern */
+  // Drogerie und Haushalt zählen von selbst herunter. Liefert die Artikel, bei denen sich etwas geändert hat.
+  runDown() {
+    const goods = this.goods(), day = today(), names = {};
+    return goods.filter(g => !g.gone && runsDown(g)).filter(g => {
+      const moves = this.moves('good = ? AND gone = 0', g.id), c = tick({ moves }, Object.assign(g, { use: learn(moves, g, day) }), day);
+      delete g.use;
+      if (c) this.stock(goods, c, '', names);
+      return c;
+    });
+  }
+  remind(ws, device, to) {
+    if (validPush(to)) this.sql.exec('INSERT OR REPLACE INTO push VALUES (?, ?, ?, ?)', device, to.endpoint, to.p256dh, to.auth);
+    else this.sql.exec('DELETE FROM push WHERE device = ?', device);
+    ws.send(JSON.stringify({ push: validPush(to) }));
+  }
+  // Jeden Abend um 18 Uhr: höchstens eine Benachrichtigung, je Artikel eine bis zum nächsten Einkauf oder „Noch genug“
+  async alarm() {
+    if (!this.ready) return;
+    await this.ctx.storage.setAlarm(nextEvening(Date.now()));
+    const changed = this.runDown();
+    if (changed.length) this.tell(() => ({ stock: changed.map(g => this.shelf(g)) }));
+    const to = this.sql.exec('SELECT * FROM push').toArray();
+    if (!to.length) return;
+    const day = today(), listed = new Set(visible(this.rows()).filter(x => !x.done).map(x => keyOf(x.name))), news = [];
+    for (const g of this.goods().filter(g => !g.gone && runsDown(g) && !listed.has(keyOf(g.name)))) {
+      const { moves, ...good } = this.shelf(g), db = { moves };
+      const [told] = this.sql.exec("SELECT day FROM told WHERE good = ? AND day > (SELECT COALESCE(MAX(day), '') FROM moves WHERE good = ? AND gone = 0 AND kind IN ('buy', 'add', 'enough'))", g.id, g.id).toArray();
+      if (!told && low(db, good, day)) news.push({ id: g.id, name: g.name, days: daysLeft(db, good), left: total(db, good) });
+    }
+    if (!news.length) return;
+    news.sort((a, b) => a.days - b.days);
+    const [a, b] = news, n = news.length;
+    const message = {
+      title: n === 1 ? `${a.name} wird knapp` : n === 2 ? `${a.name} und ${b.name} werden knapp` : `${a.name} und ${n - 1} weitere werden knapp`,
+      body: `${n > 1 ? '' : a.left ? `Reicht ${a.days < 0.5 ? '' : 'noch '}${lastsText(a.days)}. ` : 'Müsste bald leer sein. '}Auf die Liste setzen?`,
+      ids: news.slice(0, 20).map(x => x.id),
+    };
+    const keys = await this.env.DOOR.getByName('door').keys();
+    const sent = await Promise.all(to.map(async p => {
+      try {
+        if (!await push(p, keys, this.env.ORIGIN, message)) { this.sql.exec('DELETE FROM push WHERE device = ?', p.device); return false; }
+        return true;
+      } catch (e) { console.error(e); return false; }
+    }));
+    if (sent.some(Boolean)) for (const x of news) this.sql.exec('INSERT OR REPLACE INTO told VALUES (?, ?)', x.id, day);
   }
 
   async code(ws, house) {
@@ -187,9 +249,11 @@ export class House extends DurableObject {
 
   remove(id) {
     this.sql.exec('DELETE FROM devices WHERE id = ?', id);
+    this.sql.exec('DELETE FROM push WHERE device = ?', id);
     for (const s of this.ctx.getWebSockets()) if (s.deserializeAttachment()?.id === id) s.close(4001, 'entfernt');
     if (this.devices().length) return this.tell(() => ({ devices: this.devices() }));
     this.ready = false;
+    this.ctx.storage.deleteAlarm();
     return this.ctx.storage.deleteAll(); // niemand mehr da: nichts aufheben
   }
 
@@ -232,6 +296,15 @@ export class Door extends DurableObject {
     this.sql = ctx.storage.sql;
     this.sql.exec('CREATE TABLE IF NOT EXISTS codes (code TEXT PRIMARY KEY, house TEXT, until INTEGER)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS tries (who TEXT PRIMARY KEY, n INTEGER, until INTEGER)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS keys (pub TEXT, key TEXT)');
+  }
+  // Der Ausweis gegenüber den Zustellern entsteht einmal hier und verlässt den Server nicht
+  async keys() {
+    const read = () => this.sql.exec('SELECT * FROM keys').toArray()[0];
+    if (read()) return read();
+    const fresh = await newKeys();
+    if (!read()) this.sql.exec('INSERT INTO keys VALUES (?, ?)', fresh.pub, fresh.key);
+    return read();
   }
   offer(code, house) {
     const until = Date.now() + CODE_FOR;

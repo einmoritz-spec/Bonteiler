@@ -10,7 +10,7 @@ import { keyOf, target } from './list-data.js';
 
 const round = x => Math.round(x * 1000) / 1000;
 const per = g => g.size || 1;
-export const KINDS = ['buy', 'add', 'out', 'empty', 'count', 'eat', 'level', 'past'];
+export const KINDS = ['buy', 'add', 'out', 'empty', 'count', 'eat', 'level', 'past', 'use', 'enough'];
 
 // Eine Bewegung auf den Bestand (in g, ml, Stück oder, ohne Packungsgröße, in Packungen). Unter null geht es nicht.
 export function step(total, m, g) {
@@ -63,7 +63,7 @@ export function changeStock(db, { t, id, put, set, drop, join }, by = '') {
   if (!good || good.gone) return none;
   if (row && !row.gone) {
     // Ein Bon ersetzt seine vorige Meldung an derselben Stelle: Verbrauchtes bleibt verbraucht
-    if (put.kind !== 'buy' && (put.kind !== 'past' || row.kind !== 'past')) return none;
+    if (put.kind !== 'buy' && (!['past', 'use'].includes(put.kind) || row.kind !== put.kind)) return none;
     const before = db.goods.filter(g => g.id === row.good && g !== good);
     Object.assign(row, { unit: false, ...put, good: good.id, ...(row.kind === 'past' && { nr: nextNr(db.moves) }) });
     return { ...none, goods: [good, ...before], moves: [row] };
@@ -89,8 +89,6 @@ function merge(db, from, to) {
   return { goods: [to, from], moves, names };
 }
 
-/* ---------- Minus und Anzahl ---------- */
-export const inPieces = g => g.unit === 'Stück' && !!g.size;
 // Haken beide denselben Becher ab, ohne voneinander zu wissen, entsteht aus demselben Stand
 // dieselbe Nummer. Deshalb zählt er einmal.
 export function stableId(kind, ...parts) {
@@ -98,6 +96,9 @@ export function stableId(kind, ...parts) {
   for (const ch of parts.join('|')) { const c = ch.codePointAt(0); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
   return `${kind}-` + [a, b, a ^ (b >>> 13), b ^ (a >>> 16)].map(x => (x >>> 0).toString(16).padStart(8, '0')).join('').slice(0, 28);
 }
+
+/* ---------- Minus und Anzahl ---------- */
+export const inPieces = g => g.unit === 'Stück' && !!g.size;
 const sameId = (...parts) => stableId('out', ...parts);
 const lastId = (db, g) => movesOf(db, g).at(-1)?.id || 'start';
 
@@ -204,6 +205,7 @@ export const showSize = (n, unit) => unit === 'Stück' ? `${de(n)} Stück`
 export function showStock(g, now) {
   if (inPieces(g)) {
     const word = /papier|rolle/i.test(g.name) ? ' Rollen' : '';
+    if (g.cat === 'haushalt' || g.cat === 'drogerie') now = Math.ceil(now - 0.01); // geschätzt, eine angefangene zählt noch
     return now <= g.size ? `${de(now)} von ${g.size}${word}` : `${de(now)}${word || ' Stück'}`;
   }
   if (g.unit === 'lose') return showSize(now, g.unit);

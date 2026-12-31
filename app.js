@@ -1,6 +1,6 @@
 import { nameKey } from './parser.js';
 import { VERSION } from './version.js';
-import { $, esc, euro, fmtDate, plural, state, save, sortBons, herShare, setSettled, icon, go, back, start, render, register, route, openTab, html, segmented, toast, bonRow, openSheet, closeSheet } from './core.js';
+import { $, esc, euro, fmtDate, plural, state, save, sortBons, herShare, setSettled, icon, go, back, start, render, refresh, register, route, openTab, html, segmented, toast, bonRow, openSheet, closeSheet } from './core.js';
 import { productId, shopOf, isoDay } from './data.js';
 import { sameBon, adoptKnown } from './receipt.js';
 import { readFile, isPdf, isImage, release } from './reader.js';
@@ -10,7 +10,8 @@ import { tickBought, changeList, foodNames } from './list.js';
 import { newId, connect, home } from './sync.js';
 import { invite, shareStatus } from './share.js';
 import { touch, ownKeys, setOwnKeys, setupKeys, redraw } from './keyboard.js';
-import { change, stockChanges, book, rebook, takeBack, hasGoods, settleBooked, startPast, assign } from './stock.js';
+import { change, stockChanges, book, rebook, takeBack, hasGoods, settleBooked, startPast, assign, runDown } from './stock.js';
+import { reminderRow, answered } from './remind.js';
 import { forHome } from './stock-data.js';
 import { addDays, backup, backupHint, backupStatus, markLoaded } from './backup.js';
 
@@ -413,6 +414,8 @@ register('settings', el => {
   const share = html(`<ul class="rows"><li><button class="row"><span class="well">${icon('people', 20)}</span><span class="grow"><b>Gemeinsam nutzen</b><small>${esc(shareStatus())}</small></span><i class="chev right"></i></button></li></ul>`);
   $('button', share).onclick = () => go('share');
   el.append(html('<h2>Gemeinsam</h2>'), share);
+  const remind = reminderRow();
+  if (remind) el.append(remind);
   el.append(html(`<h2>Daten</h2>`));
   const card = html(`<ul class="rows">
     <li><button class="row" id="export"><span class="well">${icon('save', 20)}</span><span class="grow"><b>Sichern</b><small>${backupStatus()}</small></span></button></li>
@@ -503,9 +506,12 @@ if ('launchQueue' in window) launchQueue.setConsumer(async p => {
 
 
 const code = invite(); // vor start(), das den Link aufräumt
+runDown();
 start();
 if (code) go('share', { code });
-addEventListener('hashchange', () => { const c = invite(); if (c) { history.replaceState(history.state, '', location.pathname); go('share', { code: c }); } });
+addEventListener('hashchange', () => { answered(); const c = invite(); if (c) { history.replaceState(history.state, '', location.pathname); go('share', { code: c }); } });
 startPast();
 connect();
+answered();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { runDown(); refresh('list', 'stock'); } });
 takeShared();
