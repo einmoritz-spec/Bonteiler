@@ -4,7 +4,7 @@ import { CAT, guessCategory } from './categories.js';
 import { split, tidy } from './names.js';
 import { nameId, sizeFrom } from './stock-data.js';
 
-const URL_ = 'https://world.openfoodfacts.org/api/v2/product/', FIELDS = 'product_name,product_name_de,generic_name_de,brands,quantity,product_type,categories_tags';
+const URL_ = 'https://world.openfoodfacts.org/api/v2/product/', FIELDS = 'product_name,product_name_de,generic_name_de,brands,quantity,serving_quantity,serving_quantity_unit,product_type,categories_tags';
 
 // Dieselbe Nummer wie im Essenstracker (eat.js): Was hier gescannt wurde, zieht er ohne Frage ab, und umgekehrt
 export const codeId = code => nameId('essen', `off_${code}`);
@@ -28,7 +28,7 @@ function category(p, name) {
   return cat !== 'sonstiges' ? cat : TAGS.find(([, re]) => tags.some(t => re.test(t)))?.[0] || cat;
 }
 
-// Datenbankeintrag → { what, brand, cat, unit, size } oder null, wenn kein Name drinsteht
+// Datenbankeintrag → { what, brand, cat, unit, size, portion? } oder null, wenn kein Name drinsteht
 export function fromFacts(p, more = []) {
   // Oft steht alles in einer Zeile: „Arla, Skyr Natur, 400 g“. Es zählt das erste Stück, das kein Markenname ist.
   const full = [p.product_name_de, p.product_name, p.generic_name_de].map(s => (s || '').trim()).find(s => /\p{L}{2}/u.test(s));
@@ -38,7 +38,10 @@ export function fromFacts(p, more = []) {
   const whole = split(tidy(full, { brand, more })), pick = parts.length > 1 ? names.find(n => n.brand && /\p{L}{3}/u.test(n.what)) || own : whole;
   const name = `${pick.what} ${pick.brand}`, cat = category(p, name);
   const size = sizeFrom((p.quantity || '').replace(/\b(\d+) ?(pcs|pieces|tabs|tabletten|kapseln)\b/i, '$1 Stück'));
-  return { ...pick, cat: CAT[cat] ? cat : 'sonstiges', ...(size.size ? size : sizeFrom(full)) };
+  const pack = size.size ? size : sizeFrom(full), portion = +p.serving_quantity;
+  // 100 g oder ml ist dort meist nur der Bezugswert der Nährwerte, keine Portion
+  const fits = portion > 0 && portion < pack.size && portion !== 100 && p.serving_quantity_unit === pack.unit;
+  return { ...pick, cat: CAT[cat] ? cat : 'sonstiges', ...pack, ...(fits && { portion }) };
 }
 
 // null = die Datenbank kennt ihn nicht. Wirft, wenn sie nicht zu erreichen ist.

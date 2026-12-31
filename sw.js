@@ -1,4 +1,4 @@
-const VERSION = 'bonteiler-1798726800';
+const VERSION = 'bonteiler-1798726869';
 // Texterkennung (21 MB): erst beim ersten Foto geladen und über Updates hinweg behalten.
 // Nur erhöhen, wenn sich etwas in vendor/ocr ändert.
 const OCR = 'bonteiler-ocr-1';

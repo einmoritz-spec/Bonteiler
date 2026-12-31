@@ -74,3 +74,10 @@ test('Gescanntes zieht der Essenstracker ohne Frage ab', () => {
   r.changes.forEach(c => changeStock(db, c));
   assert.deepEqual([r.ask, total(db, db.goods[0])], [[], 200]);
 });
+
+test('Portionsgröße aus der Datenbank: nur wenn sie zur Packung passt, 100 ist meist nur der Bezugswert', () => {
+  const p = o => fromFacts({ product_name: 'Chunky Flavour', quantity: '90 g', serving_quantity_unit: 'g', ...o }).portion;
+  assert.equal(p({ serving_quantity: 3 }), 3); assert.equal(p({ serving_quantity: '3' }), 3);
+  assert.equal(p({}), undefined); assert.equal(p({ serving_quantity: 90 }), undefined); assert.equal(p({ serving_quantity: 3, serving_quantity_unit: 'ml' }), undefined);
+  assert.equal(p({ quantity: '1 kg', serving_quantity: 100 }), undefined); assert.equal(p({ quantity: '', serving_quantity: 3 }), undefined);
+});

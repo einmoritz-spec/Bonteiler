@@ -2,6 +2,7 @@
 // Der Vorrat ist ein Kontoauszug: jede Bewegung eine Zeile, der Bestand ist die Summe.
 //   Artikel   { id, name, cat, unit, size, nr, start }   unit 'g' | 'ml' | 'Stück' und size = Inhalt einer Packung, size null = nur zählen
 //             keep, open = Haltbarkeit in Tagen, siehe keep-data.js
+//             portion = eine Portion in g oder ml, so viel nimmt das Minus (null oder nicht da = eine Packung)
 //             place = von Hand gewählter Ort, siehe places.js
 //             unit 'lose' = nach Gewicht gekauft, gerechnet in g, size = ein üblicher Einkauf
 //   Bewegung  { id, good, amount, unit, kind, day, by, nr }   unit true = in g, ml oder Stück, sonst in Packungen
@@ -47,6 +48,7 @@ export function changeStock(db, { t, id, put, set, drop, join }, by = '') {
     const same = findGood(db, put.name);
     if (same) { // beide haben denselben Artikel angelegt: es bleibt einer
       if (!same.size && put.size) Object.assign(same, { size: put.size, unit: put.unit });
+      if (!same.portion && put.portion && same.unit === put.unit) same.portion = put.portion;
       const alias = { id, ...put, nr: 0, gone: true, into: same.id };
       db.goods.push(alias);
       return { ...none, goods: [same, alias] };
@@ -85,6 +87,7 @@ function merge(db, from, to) {
     Object.assign(m, { good: to.id }, sized ? { amount: round(inside), unit: true } : { amount: round(inside / per(from)), unit: false });
   }
   to.start = round((to.start || 0) + (from.start || 0) / (sized ? 1 : per(from)) * (sized ? 1 : per(to)));
+  if (sized && from.portion && !to.portion) to.portion = from.portion;
   Object.assign(from, { gone: true, into: to.id, start: 0 });
   const names = Object.keys(db.known).filter(n => db.known[n] === from.id);
   for (const n of names) db.known[n] = to.id;
@@ -113,9 +116,32 @@ export function takeOne(db, g, newId) {
   const rest = round(now % per(g));
   return { id: sameId(g.id, lastId(db, g)), put: { good: g.id, ...(rest && g.size ? { amount: -rest, unit: true } : { amount: -(rest || 1) }), kind: 'out' } };
 }
+// Ein Tipp auf das Minus: eine Portion, ohne Portionsgröße „eins ist alle“. Zwei Portionen sind zwei, wie bei Eiern.
+export const portionOf = g => g.size && !inPieces(g) && g.portion > 0 ? g.portion : 0;
+export function takePortion(db, g, newId) {
+  const now = total(db, g), n = portionOf(g);
+  if (!n || !now) return takeOne(db, g, newId);
+  return { id: newId(), put: { good: g.id, amount: -Math.min(n, now), unit: true, kind: 'out' } };
+}
 export function takeAll(db, g, kind = 'empty') {
   const now = total(db, g);
   return now ? { id: sameId(g.id, lastId(db, g), 'all'), put: { good: g.id, amount: -now, unit: !!g.size, kind } } : null;
+}
+// Was in der angebrochenen Packung ist, ohne angebrochene der Inhalt einer vollen
+export const lastPack = (g, now) => now ? round(now - (Math.ceil(round(now / per(g))) - 1) * per(g)) : 0;
+const whole = g => inPieces(g) || g.unit === 'lose'; // hier zählt der ganze Bestand, nicht die letzte Packung
+// Genaue Restmenge: n ist noch drin, mit taken: n wurde genommen. null = nichts zu ändern, undefined = geht nicht
+export function restMove(db, g, n, taken = false) {
+  const now = total(db, g), rest = whole(g) ? now : lastPack(g, now);
+  if (taken ? !(n > 0 && n <= now) : !(n >= 0 && n <= (whole(g) ? 1e5 : per(g)))) return undefined;
+  const amount = round(taken ? -n : n - rest);
+  return amount ? { good: g.id, amount, unit: !!g.size, kind: 'count' } : null;
+}
+// Beim Scannen: count Packungen, die letzte zu einem Bruchteil (fill) oder mit genau rest darin
+export function filled(g, count, fill, rest = null) {
+  if (g.size && rest !== null) return { amount: round((count - 1) * g.size + rest), unit: true };
+  const packs = count - 1 + fill;
+  return inPieces(g) ? { amount: Math.max(1, Math.round(packs * g.size)), unit: true } : { amount: packs, unit: false };
 }
 // Falsch eingetragen: von Hand oder per Scan Eingetragenes verschwindet ganz, sonst hielte es die App für einen Einkauf und
 // lernte daraus. Was dann noch da ist (von Bons), wird ausgebucht. undo stellt alles in der alten Reihenfolge wieder her.
@@ -135,7 +161,7 @@ export function asChanges(db, newId, day) {
   return db.goods.filter(g => !g.gone).flatMap(g => {
     const id = newId(), now = total(db, g);
     ids.set(g.id, id);
-    const good = { t: 'good', id, put: { name: g.name, cat: g.cat, unit: g.unit || '', size: g.size || null, ...(g.keep != null && { keep: g.keep }), ...(g.open != null && { open: g.open }), ...(g.place && { place: g.place }) } };
+    const good = { t: 'good', id, put: { name: g.name, cat: g.cat, unit: g.unit || '', size: g.size || null, ...(g.keep != null && { keep: g.keep }), ...(g.open != null && { open: g.open }), ...(g.portion && { portion: g.portion }), ...(g.place && { place: g.place }) } };
     return now ? [good, { t: 'move', id: newId(), put: { good: id, amount: now, unit: !!g.size, kind: 'level', day: day(g) } }] : [good];
   }).concat(names.filter(([, g]) => ids.has(g)).map(([id, g]) => ({ t: 'name', id, put: { good: ids.get(g) } })));
 }

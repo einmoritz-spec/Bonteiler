@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { changeStock, total, takeOne, takeAll, showStock, bars, sizeFrom, asChanges, findGood, movesOf, removeGood } from '../stock-data.js';
+import { changeStock, total, takeOne, takeAll, showStock, bars, sizeFrom, asChanges, findGood, movesOf, removeGood, lastPack, filled, restMove, takePortion } from '../stock-data.js';
 
 let k = 0;
 const id = () => `row-${String(k++).padStart(6, '0')}`;
@@ -116,4 +116,58 @@ test('Falscher Eintrag: weg und nicht gelernt, Rückgängig stellt Stand und Rei
   assert.equal(total(mix, s), 0); assert.equal(movesOf(mix, s).filter(m => m.kind === 'buy').length, 2);
   run(mix, r.undo);
   assert.equal(total(mix, s), before); assert.equal(kinds(), was);
+});
+
+test('Restmenge genau: gemeint ist die angebrochene Packung, volle bleiben stehen', () => {
+  const db = shelf(['Chunky Flavour', 0.25, 'g', 90, 'sonstiges'], ['Skyr', 3, 'g', 400]), [chunky, skyr] = db.goods;
+  const rest = (g, n, taken) => { const put = restMove(db, g, n, taken); if (put) changeStock(db, { t: 'move', id: id(), put }); return put; };
+  assert.equal(lastPack(chunky, total(db, chunky)), 22.5);
+  rest(chunky, 15); assert.equal(total(db, chunky), 15);
+  rest(chunky, 3, true); assert.equal(total(db, chunky), 12, 'eine Portion genommen');
+  assert.equal(rest(chunky, 12), null, 'nichts geändert');
+  rest(skyr, 120); assert.equal(total(db, skyr), 920, 'von drei vollen ist eine angebrochen');
+  assert.equal(lastPack(skyr, 920), 120);
+  rest(skyr, 200, true); assert.equal(total(db, skyr), 720, 'über die Packung hinaus');
+  rest(skyr, 0); assert.equal(total(db, skyr), 400, 'die angebrochene ist leer');
+  rest(skyr, 400, true); assert.equal(total(db, skyr), 0);
+});
+test('Restmenge: Unmögliches wird abgelehnt', () => {
+  const db = shelf(['Skyr', 2, 'g', 400], ['Honig', 1]), [skyr, honig] = db.goods;
+  for (const [g, n, taken] of [[skyr, 401], [skyr, -1], [skyr, NaN], [skyr, 801, true], [skyr, 0, true], [honig, 1.5]]) assert.equal(restMove(db, g, n, taken), undefined, `${g.name} ${n}`);
+  changeStock(db, { t: 'move', id: id(), put: restMove(db, honig, 0.5) });
+  assert.equal(show(db, honig), '½ Glas');
+});
+test('Restmenge bei Stück und nach Gewicht meint alles, was da ist', () => {
+  const db = shelf(['Eier', 2, 'Stück', 10], ['Bananen', 1, 'lose', 800, 'obst']), [eier, bananen] = db.goods;
+  changeStock(db, { t: 'move', id: id(), put: restMove(db, eier, 13) }); assert.equal(total(db, eier), 13);
+  changeStock(db, { t: 'move', id: id(), put: restMove(db, bananen, 350) }); assert.equal(total(db, bananen), 350);
+});
+test('Scannen: letzte Packung als Bruchteil oder genau', () => {
+  const g = { unit: 'g', size: 90 };
+  assert.deepEqual(filled(g, 1, 0.25), { amount: 0.25, unit: false });
+  assert.deepEqual(filled(g, 1, 1, 15), { amount: 15, unit: true });
+  assert.deepEqual(filled(g, 3, 1, 15), { amount: 195, unit: true });
+  assert.deepEqual(filled({ unit: 'Stück', size: 20 }, 2, 0.5), { amount: 30, unit: true });
+  assert.deepEqual(filled({ unit: '', size: null }, 2, 0.5, 15), { amount: 1.5, unit: false }, 'ohne Packungsgröße zählt der Bruchteil');
+});
+
+test('Minus mit Portionsgröße nimmt eine Portion, ohne bleibt es bei der Packung', () => {
+  const db = shelf(['Chunky Flavour', 1, 'g', 90, 'sonstiges'], ['Skyr', 2, 'g', 400], ['Eier', 1, 'Stück', 10]), [chunky, skyr, eier] = db.goods;
+  changeStock(db, { t: 'good', id: chunky.id, set: { portion: 3 } });
+  const tap = g => { const c = takePortion(db, g, id); changeStock(db, { t: 'move', ...c }); return c; };
+  const c = tap(chunky); assert.equal(total(db, chunky), 87);
+  changeStock(db, { t: 'move', id: c.id, drop: true }); assert.equal(total(db, chunky), 90, 'Rückgängig');
+  tap(chunky); tap(chunky); assert.equal(total(db, chunky), 84, 'zwei Portionen sind zwei');
+  move(db, chunky, -82, true); tap(chunky); assert.equal(total(db, chunky), 0, 'der Rest ist weniger als eine Portion');
+  assert.equal(takePortion(db, chunky, id), null);
+  tap(skyr); assert.equal(total(db, skyr), 400);
+  tap(eier); assert.equal(total(db, eier), 9);
+  changeStock(db, { t: 'good', id: skyr.id, set: { portion: 400 } }); tap(skyr); assert.equal(total(db, skyr), 0);
+});
+test('Portionsgröße kommt beim Koppeln und Zusammenlegen mit', () => {
+  const db = shelf(['Chunky', 1, 'g', 90], ['Flavour', 1, 'g', 90], ['Löslich', 1, 'ml', 90]), [a, b, c] = db.goods;
+  changeStock(db, { t: 'good', id: a.id, set: { portion: 3 } });
+  assert.equal(asChanges(db, id, () => '2026-12-31')[0].put.portion, 3);
+  changeStock(db, { t: 'good', id: a.id, join: b.id }); assert.equal(b.portion, 3);
+  changeStock(db, { t: 'good', id: b.id, join: c.id }); assert.equal(c.portion, undefined, 'andere Einheit');
 });

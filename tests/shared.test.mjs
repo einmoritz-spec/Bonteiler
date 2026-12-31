@@ -377,6 +377,12 @@ test('Ablauf: eigene Tage werden geprüft, gespeichert und gehen an beide', asyn
   const g = (await w.open(w.b)).s.last('stock')[0];
   assert.deepEqual([g.name, g.keep, g.open], ['Skyr natur', 30, 4]);
   assert.deepEqual(await w.evening(10), []);
+  // Die Portionsgröße kommt genauso an und überlebt andere Änderungen
+  for (const bad of [0, -3, '3']) assert.ok(!valid({ t: 'good', id: 'listed-1', set: { portion: bad } }));
+  await w.a.tell({ changes: [{ n: n(), t: 'good', id: 'thing-000', set: { portion: 3 } }] });
+  assert.equal(w.b.s.last('stock')[0].portion, 3);
+  await w.a.tell({ changes: [{ n: n(), t: 'good', id: 'thing-000', set: { cat: 'milch' } }] });
+  assert.equal(w.b.s.last('stock')[0].portion, 3);
   await w.a.tell({ changes: [{ n: n(), t: 'good', id: 'thing-000', set: { keep: null, open: null } }] });
   assert.equal(w.b.s.last('stock')[0].keep, null);
 });

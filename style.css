@@ -344,6 +344,9 @@ body:has(> .keys):has(#page) main { padding-bottom: 350px; }
 .other[hidden], .joins:empty, .joining .own { display: none; }
 .other input { flex: 1; width: 0; }
 .other .seg { flex: 1.6; }
+.exact b { min-width: 26px; color: var(--muted); font-size: 16px; }
+.what + .exact { margin-top: 0; }
+.parts[hidden] { display: none; }
 .from + form input::-webkit-calendar-picker-indicator { display: none !important; }
 #sheet h2:focus { outline: 0; }
 .hint.joins { margin: -6px 4px 0; text-align: left; color: var(--accent-ink); font-weight: 600; }
