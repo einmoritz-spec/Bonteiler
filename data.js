@@ -51,6 +51,19 @@ export const SORTS = {
   name: (a, b) => a.name.localeCompare(b.name, 'de'),
 };
 
+// Artikel nach Kategorie und Unterkategorie: [{ id, list, total, subs: [{ name, list, total }] }].
+// order gibt die Reihenfolge der Kategorien vor, Unterkategorien stehen von A bis Z, „last“ am Ende.
+export function tree(list, order, subOf, last) {
+  const sum = l => l.reduce((s, p) => s + p.total, 0);
+  return order.map(id => {
+    const own = list.filter(p => p.cat === id), by = new Map();
+    for (const p of own) { const s = subOf(p); by.has(s) ? by.get(s).push(p) : by.set(s, [p]); }
+    const subs = [...by].map(([name, l]) => ({ name, list: l, total: sum(l) }))
+      .sort((a, b) => (a.name === last) - (b.name === last) || a.name.localeCompare(b.name, 'de'));
+    return { id, list: own, total: sum(own), subs };
+  }).filter(c => c.list.length);
+}
+
 /* ---------- Einkaufsliste ---------- */
 // „2 Milch“ oder „2x Milch“ → Menge 2. „7 Up“ und „5 Minuten Terrine“ bleiben heil, wenn der Artikel bekannt ist.
 export function parseEntry(text, known = () => false) {

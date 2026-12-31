@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { entries, products, unitPrice, buckets, previous, groupSum, topRest, inRange, shiftMonth, ownPrice } from '../data.js';
+import { entries, products, tree, unitPrice, buckets, previous, groupSum, topRest, inRange, shiftMonth, ownPrice } from '../data.js';
 
 const item = (name, price, o = {}) => ({ raw: name, key: name.toUpperCase(), name, price, qty: 1, choice: 'ich', ...o });
 const bon = (date, items, o = {}) => ({ id: date, shop: 'REWE', date, time: '10:00', items, total: items.reduce((s, i) => s + i.price, 0) + (o.mismatch || 0), ...o });
@@ -58,4 +58,11 @@ test('Gruppen, Monate, Filter', () => {
   assert.deepEqual(groupSum(all, e => e.cat, price).map(g => g.id), ['milch', 'brot', 'sonstiges']);
   assert.equal(shiftMonth('2026-01', -1), '2025-12'); assert.equal(shiftMonth('2025-12', 1), '2026-01');
   assert.ok(inRange('2025-12-20', 'm1', '2026-01-10')); assert.ok(!inRange('2025-10-31', 'q', '2026-01-10'));
+});
+
+test('Artikelbaum: Reihenfolge der Kategorien, Unterkategorien von A bis Z, Rest am Ende, Summen stimmen', () => {
+  const p = (name, cat, sub, total) => ({ name, cat, sub, total });
+  const t = tree([p('x', 'b', 'Rest', 1), p('y', 'b', 'Zebra', 2), p('z', 'b', 'Äpfel', 3), p('w', 'a', '', 4), p('v', 'b', 'Äpfel', 5)], ['a', 'b', 'leer'], x => x.sub, 'Rest');
+  assert.deepEqual(t.map(c => [c.id, c.list.length, c.total]), [['a', 1, 4], ['b', 4, 11]]);
+  assert.deepEqual(t[1].subs.map(s => [s.name, s.list.map(x => x.name).join(''), s.total]), [['Äpfel', 'zv', 8], ['Zebra', 'y', 2], ['Rest', 'x', 1]]);
 });
