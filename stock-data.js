@@ -2,6 +2,7 @@
 // Der Vorrat ist ein Kontoauszug: jede Bewegung eine Zeile, der Bestand ist die Summe.
 //   Artikel   { id, name, cat, unit, size, nr, start }   unit 'g' | 'ml' | 'Stück' und size = Inhalt einer Packung, size null = nur zählen
 //             keep, open = Haltbarkeit in Tagen, siehe keep-data.js
+//             place = von Hand gewählter Ort, siehe places.js
 //             unit 'lose' = nach Gewicht gekauft, gerechnet in g, size = ein üblicher Einkauf
 //   Bewegung  { id, good, amount, unit, kind, day, by, nr }   unit true = in g, ml oder Stück, sonst in Packungen
 //   Bonname   known[Nummer aus Laden und Bonname] = Artikel, '' = nie in den Vorrat
@@ -134,7 +135,7 @@ export function asChanges(db, newId, day) {
   return db.goods.filter(g => !g.gone).flatMap(g => {
     const id = newId(), now = total(db, g);
     ids.set(g.id, id);
-    const good = { t: 'good', id, put: { name: g.name, cat: g.cat, unit: g.unit || '', size: g.size || null, ...(g.keep != null && { keep: g.keep }), ...(g.open != null && { open: g.open }) } };
+    const good = { t: 'good', id, put: { name: g.name, cat: g.cat, unit: g.unit || '', size: g.size || null, ...(g.keep != null && { keep: g.keep }), ...(g.open != null && { open: g.open }), ...(g.place && { place: g.place }) } };
     return now ? [good, { t: 'move', id: newId(), put: { good: id, amount: now, unit: !!g.size, kind: 'level', day: day(g) } }] : [good];
   }).concat(names.filter(([, g]) => ids.has(g)).map(([id, g]) => ({ t: 'name', id, put: { good: ids.get(g) } })));
 }

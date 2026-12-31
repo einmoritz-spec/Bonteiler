@@ -88,6 +88,9 @@ const ICONS = {
   shift: '<path d="M12 5l6.5 7H15v6H9v-6H5.5z"/>',
   erase: '<path d="M9 6.5h11v11H9L4 12zM12 10l4 4M16 10l-4 4"/>',
   barcode: '<path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3M8 9v6M11 9v6M13.5 9v6M16 9v6"/>',
+  kuehl: '<rect x="6" y="3.5" width="12" height="17" rx="2.6"/><path d="M6 10h12M9 6.2v1.6M9 12.6v2.6"/>',
+  gefrier: '<path d="M12 4v16M5.1 8l13.8 8M18.9 8L5.1 16M10 5.5l2 1.5 2-1.5M10 18.5l2-1.5 2 1.5"/>',
+  schrank: '<rect x="4.5" y="4" width="15" height="14.5" rx="2.4"/><path d="M12 4v14.5M9.6 10.2v2M14.4 10.2v2M7 18.5v2M17 18.5v2"/>',
   dots: '<path d="M12 6v.1M12 12v.1M12 18v.1" stroke-width="3"/>',
   // Kategorien
   obst: '<path d="M12 8.5c-1.6-1.6-6-1.6-6 3.7C6 16 8.4 20 10.2 20c.8 0 1.1-.5 1.8-.5s1 .5 1.8.5C15.6 20 18 16 18 12.2c0-5.3-4.4-5.3-6-3.7zM12 8.5c0-2 .8-3.5 2.5-4.5"/>',
@@ -191,7 +194,7 @@ export function start() {
 }
 
 export function render() {
-  const el = $('#page'), top = route.depth === 0, tab = TAB_OF[route.view];
+  const el = $('#page'), top = route.depth === 0 || paired(), tab = TAB_OF[route.view];
   el.className = paired() ? 'pair' : `page-${route.view}`;
   el.innerHTML = '';
   $('#bar')?.remove(); $('#tabs')?.remove();
@@ -227,6 +230,11 @@ function column(el, view) {
     body.innerHTML = '';
     const { title, sub = '' } = show(view, body, setSub, paint);
     $('h2', col).textContent = title; setSub(sub);
+    // Ein Ort im Vorrat hat hier seinen eigenen Zurück-Knopf, der Kopf gehört beiden Spalten
+    if (view === route.view && route.depth && !$('.round', col.firstElementChild)) {
+      const b = html(`<button class="round" aria-label="Zurück">${icon('back')}</button>`);
+      b.onclick = back; col.firstElementChild.prepend(b);
+    }
     prepare(body);
   };
   el.append(col); paint();
@@ -363,8 +371,9 @@ export function openSheet(label, inner) {
   d.showModal();
   return d;
 }
-export function pickCategory(current, onPick) {
-  const d = openSheet('Kategorie wählen', `<h2>Kategorie</h2><div class="cat-grid">${CATEGORIES.filter(c => c.id !== 'restaurant').map(c =>
+export const pickCategory = (current, onPick) => pickTile('Kategorie', CATEGORIES.filter(c => c.id !== 'restaurant'), current, onPick);
+export function pickTile(title, options, current, onPick) {
+  const d = openSheet(`${title} wählen`, `<h2>${title}</h2><div class="cat-grid">${options.map(c =>
     `<button data-c="${c.id}" class="${c.id === current ? 'on' : ''}" aria-pressed="${c.id === current}">${icon(c.id, 22)}<span>${esc(c.name)}</span></button>`).join('')}</div>`);
   d.addEventListener('click', e => {
     const b = e.target.closest('[data-c]');

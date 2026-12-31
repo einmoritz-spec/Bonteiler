@@ -5,10 +5,11 @@ import { changeStock, total, findGood, movesOf, takeOne, takeAll, removeGood, in
 import { daysLeft, lastsText, learn, plusDays, runsDown, tick } from './use-data.js';
 import { byText, due, dueText, held, lifeOf, soon, unsure } from './keep-data.js';
 import { home, send, sharedStock, newId } from './sync.js';
-import { $, esc, nameHtml, state, save, catOf, icon, html, group, register, render, searchField, segmented, toast, openSheet, closeSheet, pickCategory, fmtDate, paired } from './core.js';
+import { $, esc, nameHtml, state, save, catOf, icon, html, go, group, register, render, searchField, pickTile, segmented, toast, openSheet, closeSheet, pickCategory, fmtDate, paired } from './core.js';
 import { ownKeys, setupKeys, redraw as redrawKeys } from './keyboard.js';
 import { openAdd, addToList, onList, foodNames } from './list.js';
 import { hint } from './remind.js';
+import { PLACE, PLACES, guessPlace, placeOf } from './places.js';
 import { similar, split, surely, tidy } from './names.js';
 import { openScan } from './scan.js';
 import { pickable, remove, removers } from './select.js';
@@ -84,6 +85,7 @@ export function inStock(name) {
   const g = findGood(state, name), now = g ? total(state, g) : 0;
   return now ? stockText(g, now) : '';
 }
+export const placeName = name => PLACE[placeOf(findGood(state, name))].name;
 // Eine getippte Zahl meint bei Eiern oder Rollen Stück („7 Eier“), sonst Packungen
 // typed = so wie eingetippt, die Größe darin („Skyr 400 g“) steht nicht mehr im Namen
 export function addToStock(name, qty = 1, cat = '', typed = name) {
@@ -260,38 +262,64 @@ function stillThere({ g, ...x }, redraw) {
 }
 
 /* ---------- Bereich ---------- */
+// Zuerst die Kacheln, ein Tipp öffnet einen Ort (r.place). Die Suche geht immer über alles.
 let query = '';
-register('stock', (el, _, setSub) => {
+register('stock', (el, { place }, setSub) => {
   const box = html('<div></div>');
   const redraw = () => {
     if (!box.isConnected) return render();
     draw();
     setSub(count());
   };
-  const items = () => state.goods.filter(g => !g.gone).map(g => ({ g, now: total(state, g) })).filter(x => x.now);
+  const items = () => state.goods.filter(g => !g.gone).map(g => ({ g, now: total(state, g) })).filter(x => x.now && (!place || placeOf(x.g) === place));
   const count = () => { const n = items().length; return n ? `${n} Artikel` : ''; };
 
   function draw() {
     const all = items(), q = norm(query.trim()), hits = q ? all.filter(x => norm(x.g.name).includes(q)) : all;
     box.innerHTML = '';
     if (!all.length) {
+      if (place) return box.append(html('<p class="empty">Hier liegt gerade nichts.</p>'));
       const start = html(`<div class="empty">${icon('stock', 34)}<p>Noch leer.<br>Mit dem Plus kommt etwas dazu.</p><button class="quiet">Barcode scannen</button></div>`);
       $('button', start).onclick = openScan;
       return box.append(start);
     }
     if (!hits.length) return box.append(html('<p class="empty">Nicht im Vorrat.</p>'));
-    const ask = !q && !(paired() && hint()) && unsure(state, today()); // nie zwei Fragen auf einmal
+    if (place) return byCategory(all);
+    if (q) {
+      for (const p of PLACES) {
+        const rows = hits.filter(x => placeOf(x.g) === p.id).sort(byName);
+        if (rows.length) box.append(group(`ort-${p.id}`, p.id, p.name, rows.map(x => row(x)), true));
+      }
+      return;
+    }
+    box.append(tiles(all));
+    const ask = !(paired() && hint()) && unsure(state, today()); // nie zwei Fragen auf einmal
     if (ask) box.append(stillThere(ask, redraw));
-    const first = q ? [] : soon(state, today());
+    const first = soon(state, today());
     if (first.length) {
       const ul = html('<ul class="rows"></ul>');
       ul.append(...first.map(x => row({ g: x.g, now: total(state, x.g) }, dueText(x, today()))));
       box.append(html('<h2 class="soon">Bald aufbrauchen</h2>'), ul);
     }
-    for (const c of CATEGORIES) {
-      const rows = hits.filter(x => (CAT[x.g.cat] ? x.g.cat : 'sonstiges') === c.id).sort((a, b) => a.g.name.localeCompare(b.g.name, 'de'));
-      if (rows.length) box.append(group(`vorrat-${c.id}`, c.id, c.name, rows.map(x => row(x)), !!q)); // die Suche zeigt auch Zugeklapptes
+  }
+  const byName = (a, b) => a.g.name.localeCompare(b.g.name, 'de');
+  function tiles(all) {
+    const grid = html('<div class="tiles"></div>');
+    for (const p of PLACES) {
+      const n = all.filter(x => placeOf(x.g) === p.id).length;
+      const b = html(`<button class="${n ? '' : 'none'}">${icon(p.id, 26)}<b>${p.name}</b><small>${n ? `${n} Artikel` : 'leer'}</small></button>`);
+      b.onclick = () => go('stock', { place: p.id });
+      grid.append(b);
     }
+    return grid;
+  }
+  // In einem Ort nach Kategorien, bei nur einer ohne Überschrift
+  function byCategory(all) {
+    const cats = CATEGORIES.map(c => [c, all.filter(x => (CAT[x.g.cat] ? x.g.cat : 'sonstiges') === c.id).sort(byName).map(x => row(x))]).filter(([, rows]) => rows.length);
+    if (cats.length > 1) return box.append(...cats.map(([c, rows]) => group(`vorrat-${c.id}`, c.id, c.name, rows)));
+    const ul = html('<ul class="rows"></ul>');
+    ul.append(...cats[0][1]);
+    box.append(ul);
   }
   function row({ g, now }, text = stockText(g, now)) {
     const li = html(`<li class="bon good"><button class="bon-main"><span class="grow"><b>${nameHtml(g.name)}</b><small>${esc(text)}</small></span>${tubes(g, now)}</button>
@@ -301,14 +329,14 @@ register('stock', (el, _, setSub) => {
     return pickable(li, 'stock', g.id);
   }
   draw();
-  if (items().length || query) {
+  if (!place && (items().length || query)) {
     const top = html(`<div class="find-row"><button class="round" aria-label="Barcode scannen">${icon('barcode', 22)}</button></div>`);
     top.prepend(searchField('Suchen', query, v => { query = v; draw(); }));
     $('button', top).onclick = openScan;
     el.append(top);
   }
   el.append(box);
-  return { title: 'Vorrat', sub: count(), live: redraw };
+  return { title: place ? PLACE[place].name : 'Vorrat', sub: count(), live: redraw };
 }, { icon: 'plus', label: 'Hinzufügen', fn: () => openAdd('stock') });
 
 /* ---------- Artikelblatt ---------- */
@@ -348,6 +376,7 @@ function openGood(id, redraw) {
         <li><button class="row" data-do="name"><span>Name</span><b>${nameHtml(g.name)}</b><i class="chev right"></i></button></li>
         <li><button class="row" data-do="size"><span>${loose ? 'Menge' : `${w.ein === 'Eine' ? 'Eine' : 'Ein'} ${w.one}`}</span><b>${loose ? 'nach Gewicht' : g.size ? showSize(g.size, g.unit) : 'nur zählen'}</b><i class="chev right"></i></button></li>
         <li><button class="row" data-do="cat"><span>Kategorie</span><b>${esc((CAT[g.cat] || CAT.sonstiges).name)}</b><i class="chev right"></i></button></li>
+        <li><button class="row" data-do="place"><span>Platz</span><b>${PLACE[placeOf(g)].name}</b><i class="chev right"></i></button></li>
         ${keepRow(g)}
         ${lastMove(g) ? `<li class="row"><span>Zuletzt</span><b>${esc(lastMove(g))}</b></li>` : ''}</ul>
       <div class="sheet-actions"><button class="quiet" data-do="list" ${onList(g.name) ? 'disabled' : ''}>${onList(g.name) ? 'Auf der Liste' : 'Auf die Liste'}</button><button class="quiet" data-do="empty">Alles leer</button></div>
@@ -364,6 +393,8 @@ function openGood(id, redraw) {
     less.disabled = now <= (loose ? 100 : pieces ? 1 : g.size || 1); less.onclick = () => step(-1); more.onclick = () => step(1);
     on('[data-do=list]', () => { addToList(g.name); render(); draw(); });
     on('[data-do=cat]', () => { d.close(); pickCategory(g.cat, cat => set({ cat })); });
+    // Was die App selbst erkennt, bleibt erkannt und zieht mit, wenn sich Name oder Kategorie ändern
+    on('[data-do=place]', () => { d.close(); pickTile('Platz', PLACES, placeOf(g), p => set({ place: p === guessPlace(g) ? null : p })); });
     on('[data-do=name]', () => { d.close(); editName(g, name => set({ name }), o => { change({ t: 'good', id, join: o.id }); closeSheet(); redraw(); openGood(o.id, redraw); }); });
     if ($('[data-do=keep]', box)) on('[data-do=keep]', () => { d.close(); editKeep(g, set); });
     on('[data-do=size]', () => { d.close(); editSize(g, set); });

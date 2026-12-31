@@ -6,7 +6,7 @@ import { vocabulary, predict, nextUp, learn, relearnQty, absorb, forget } from '
 import { ownKeys, setupKeys, redraw } from './keyboard.js';
 import { change, visible } from './list-data.js';
 import { home, send, sharedList, newId, online } from './sync.js';
-import { addToStock, clean, inStock } from './stock.js';
+import { addToStock, clean, inStock, placeName } from './stock.js';
 import { openScan } from './scan.js';
 import { hint } from './remind.js';
 import { pickable, removers } from './select.js';
@@ -122,7 +122,7 @@ export function openAdd(to = 'list', text = '') {
     render();
     learn(state.words, name, { typed, prev, qty, now }); save(); refill();
     prev = productId(name); touched.push(prev);
-    $('.added', d).textContent = to === 'stock' ? `${name}: ${inStock(name)} im Vorrat` : `${find(name).qty > 1 ? `${find(name).qty}× ` : ''}${name} steht auf der Liste`;
+    $('.added', d).textContent = to === 'stock' ? `${name}: ${inStock(name)} · ${placeName(name)}` : `${find(name).qty > 1 ? `${find(name).qty}× ` : ''}${name} steht auf der Liste`;
     input.value = ''; input.dispatchEvent(new Event('input', { bubbles: true }));
     hints.scrollTop = 0;
   };
