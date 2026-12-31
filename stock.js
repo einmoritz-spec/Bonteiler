@@ -1,8 +1,9 @@
 // Vorrat: was zu Hause ist, Minus für „eins ist alle“, das Artikelblatt und das Einbuchen von Bons
 import { CATEGORIES, CAT, norm, guessCategory } from './categories.js';
 import { isoDay, shopOf } from './data.js';
-import { changeStock, total, findGood, movesOf, takeOne, takeAll, inPieces, packWord, showStock, showSize, bars, sizeFrom, asChanges, bookBon, unbook, pastOf, linesOf, nameId, unsure } from './stock-data.js';
-import { daysLeft, lastsText, learn, runsDown, tick } from './use-data.js';
+import { changeStock, total, findGood, movesOf, takeOne, takeAll, inPieces, packWord, showStock, showSize, bars, sizeFrom, asChanges, bookBon, unbook, pastOf, linesOf, nameId } from './stock-data.js';
+import { daysLeft, lastsText, learn, plusDays, runsDown, tick } from './use-data.js';
+import { byText, due, dueText, held, lifeOf, soon, unsure } from './keep-data.js';
 import { home, send, sharedStock, newId } from './sync.js';
 import { $, esc, state, save, catOf, icon, html, group, register, render, searchField, segmented, toast, openSheet, closeSheet, pickCategory, fmtDate, paired } from './core.js';
 import { ownKeys, setupKeys, redraw as redrawKeys } from './keyboard.js';
@@ -35,7 +36,8 @@ export function runDown() {
 const guessed = g => runsDown(g) && ['use', 'out', 'eat', 'enough'].includes(movesOf(state, g).at(-1)?.kind) && movesOf(state, g).some(m => m.kind === 'use');
 const stockText = (g, now) => (guessed(g) ? 'etwa ' : '') + showStock(g, now);
 const move = m => ({ t: 'move', id: m.id || newId(), put: { ...m.put, day: today() } });
-export const stockChanges = (db = state) => asChanges(db, newId, today());
+// Der Kauftag kommt mit, sonst begänne die Haltbarkeit neu
+export const stockChanges = (db = state) => asChanges(db, newId, g => (!runsDown(g) && held(db, g).lots[0]?.day) || today());
 
 export function inStock(name) {
   const g = findGood(state, name), now = g ? total(state, g) : 0;
@@ -172,11 +174,11 @@ function used(g, m, after = () => {}) {
 
 const tubes = (g, now, big = '') => `<span class="packs ${big}" aria-hidden="true">${bars(g, now).map(f => `<i><b style="height:${Math.max(12, Math.round(f * 100))}%"></b></i>`).join('')}</span>`;
 
-function stillThere(g, redraw) {
-  const card = html(`<div class="card remind low still"><div class="row"><span class="well">${icon(CAT[g.cat].id, 21)}</span><span class="grow"><b>${esc(g.name)}</b><small>noch da?</small></span></div>
+function stillThere({ g, ...x }, redraw) {
+  const card = html(`<div class="card remind low still"><div class="row"><span class="well">${icon(CAT[g.cat].id, 21)}</span><span class="grow"><b>${esc(g.name)}</b><small>${x.since ? `${esc(dueText({ g, ...x }, today()))}, ` : ''}noch da?</small></span></div>
     <button class="soft">Ja</button><button class="soft">Alle</button></div>`);
   const [yes, no] = card.querySelectorAll('.soft');
-  yes.onclick = () => { // eine Bewegung um null: ab heute zählen die 10 Tage neu, auch auf dem anderen Handy
+  yes.onclick = () => { // eine Bewegung um null: danach ist erst mal Ruhe, auch auf dem anderen Handy
     const m = move({ put: { good: g.id, amount: 0, unit: false, kind: 'count' } });
     change(m); redraw();
     toast(`${g.name}: noch da`, { label: 'Rückgängig', fn: () => { change({ t: 'move', id: m.id, drop: true }); redraw(); } });
@@ -202,15 +204,21 @@ register('stock', (el, _, setSub) => {
     box.innerHTML = '';
     if (!all.length) return box.append(html(`<div class="empty">${icon('stock', 34)}<p>Noch leer.<br>Mit dem Plus kommt etwas dazu.</p></div>`));
     if (!hits.length) return box.append(html('<p class="empty">Nicht im Vorrat.</p>'));
-    const g = !q && !(paired() && hint()) && unsure(state, today()); // nie zwei Fragen auf einmal
-    if (g) box.append(stillThere(g, redraw));
+    const ask = !q && !(paired() && hint()) && unsure(state, today()); // nie zwei Fragen auf einmal
+    if (ask) box.append(stillThere(ask, redraw));
+    const first = q ? [] : soon(state, today());
+    if (first.length) {
+      const ul = html('<ul class="rows"></ul>');
+      ul.append(...first.map(x => row({ g: x.g, now: total(state, x.g) }, dueText(x, today()))));
+      box.append(html('<h2 class="soon">Bald aufbrauchen</h2>'), ul);
+    }
     for (const c of CATEGORIES) {
       const rows = hits.filter(x => (CAT[x.g.cat] ? x.g.cat : 'sonstiges') === c.id).sort((a, b) => a.g.name.localeCompare(b.g.name, 'de'));
-      if (rows.length) box.append(group(`vorrat-${c.id}`, c.id, c.name, rows.map(row), !!q)); // die Suche zeigt auch Zugeklapptes
+      if (rows.length) box.append(group(`vorrat-${c.id}`, c.id, c.name, rows.map(x => row(x)), !!q)); // die Suche zeigt auch Zugeklapptes
     }
   }
-  function row({ g, now }) {
-    const li = html(`<li class="bon good"><button class="bon-main"><span class="grow"><b>${esc(g.name)}</b><small>${stockText(g, now)}</small></span>${tubes(g, now)}</button>
+  function row({ g, now }, text = stockText(g, now)) {
+    const li = html(`<li class="bon good"><button class="bon-main"><span class="grow"><b>${esc(g.name)}</b><small>${esc(text)}</small></span>${tubes(g, now)}</button>
       <button class="round" aria-label="${esc(g.name)}: eins ist alle">${icon('minus')}</button></li>`);
     $('.bon-main', li).onclick = () => openGood(g.id, redraw);
     $('.round', li).onclick = () => used(g, takeOne(state, g, newId), redraw);
@@ -259,6 +267,7 @@ function openGood(id, redraw) {
         <li><button class="row" data-do="name"><span>Name</span><b>${esc(g.name)}</b><i class="chev right"></i></button></li>
         <li><button class="row" data-do="size"><span>${loose ? 'Menge' : `${w.ein === 'Eine' ? 'Eine' : 'Ein'} ${w.one}`}</span><b>${loose ? 'nach Gewicht' : g.size ? showSize(g.size, g.unit) : 'nur zählen'}</b><i class="chev right"></i></button></li>
         <li><button class="row" data-do="cat"><span>Kategorie</span><b>${esc((CAT[g.cat] || CAT.sonstiges).name)}</b><i class="chev right"></i></button></li>
+        ${keepRow(g)}
         ${lastMove(g) ? `<li class="row"><span>Zuletzt</span><b>${esc(lastMove(g))}</b></li>` : ''}</ul>
       <div class="sheet-actions"><button class="quiet" data-do="list" ${onList(g.name) ? 'disabled' : ''}>${onList(g.name) ? 'Auf der Liste' : 'Auf die Liste'}</button><button class="quiet" data-do="empty">Alles leer</button></div>`;
     const both = () => { redraw(); if (d.isConnected) draw(); };
@@ -273,11 +282,37 @@ function openGood(id, redraw) {
     on('[data-do=list]', () => { addToList(g.name); render(); draw(); });
     on('[data-do=cat]', () => { d.close(); pickCategory(g.cat, cat => set({ cat })); });
     on('[data-do=name]', () => { d.close(); editName(g, name => set({ name }), o => { change({ t: 'good', id, join: o.id }); closeSheet(); redraw(); openGood(o.id, redraw); }); });
+    if ($('[data-do=keep]', box)) on('[data-do=keep]', () => { d.close(); editKeep(g, set); });
     on('[data-do=size]', () => { d.close(); editSize(g, set); });
   }
   draw();
 }
 
+// Haltbarkeit: ohne bekannten Kauftag gibt es nichts zu rechnen
+const boughtOn = g => runsDown(g) ? '' : held(state, g).lots.find(l => l.day)?.day || '';
+function keepRow(g) {
+  const from = boughtOn(g), { keep } = lifeOf(g);
+  if (!from) return '';
+  const x = due(state, g, today()), text = day => `etwa bis ${esc(byText(day, today()))}`;
+  return `${x?.open ? `<li class="row"><span>Offen, aufbrauchen</span><b>${text(x.day)}</b></li>` : ''}
+    <li><button class="row" data-do="keep"><span>${x?.open ? 'Ungeöffnet haltbar' : 'Haltbar'}</span><b>${keep === null ? 'Datum eintragen' : text(plusDays(from, keep))}</b><i class="chev right"></i></button></li>`;
+}
+function editKeep(g, set) {
+  const from = boughtOn(g), life = lifeOf(g), own = g.keep != null || g.open != null;
+  const d = openSheet('Haltbarkeit', `<h2>Haltbarkeit</h2><form><div class="fields"><label class="field"><span>Ungeöffnet haltbar bis</span><input name="best" type="date" min="${from}" max="${plusDays(from, 3650)}" value="${life.keep === null ? '' : plusDays(from, life.keep)}"></label>
+    ${g.unit === 'lose' ? '' : `<label class="field"><span>Nach dem Öffnen, in Tagen</span><input name="open" inputmode="numeric" autocomplete="off" maxlength="4" value="${life.open ?? ''}"></label>`}</div>
+    <p class="hint keep">Gekauft am ${fmtDate(from, { day: 'numeric', month: 'long' })}. Beim nächsten Einkauf rechnet die App wieder mit so vielen Tagen.</p><button class="cta">Speichern</button></form>${own ? '<button class="quiet">Wieder schätzen</button>' : ''}`);
+  $('form', d).onsubmit = e => {
+    e.preventDefault();
+    const { best, open } = e.target.elements, days = best.value ? Math.round((Date.parse(best.value) - Date.parse(from)) / 864e5) : null;
+    const after = open?.value.trim() ? +open.value : null;
+    if (after !== null && !(Number.isInteger(after) && after > 0 && after <= 3650)) { open.focus(); open.select(); return; }
+    // Was dem Richtwert entspricht, bleibt ein Richtwert
+    const guess = lifeOf({ ...g, keep: null, open: null });
+    set({ keep: days === guess.keep ? null : days, open: after === guess.open ? null : after });
+  };
+  if (own) $('.quiet', d).onclick = () => set({ keep: null, open: null });
+}
 function editName(g, done, join) {
   let same = null;
   const d = openSheet('Name ändern', `<h2>Name ändern</h2><form><div class="fields"><label class="field"><span>Name</span><input name="label" required maxlength="80" autocomplete="off" value="${esc(g.name)}"></label></div><p class="wrong" role="alert"></p><button class="cta">Speichern</button></form>`);

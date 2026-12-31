@@ -30,6 +30,7 @@ export function hint() {
 
 // Antwort aus der Benachrichtigung, siehe sw.js
 export function answered() {
+  if (location.hash === '#ablauf') { history.replaceState(history.state, '', location.pathname); return openTab('stock'); }
   const [, what, ids] = location.hash.match(/^#knapp=(liste|genug|zeigen):([\w,-]*)$/) || [];
   if (!what) return;
   history.replaceState(history.state, '', location.pathname);
@@ -43,7 +44,7 @@ export function answered() {
 const able = () => 'PushManager' in window && 'Notification' in window && 'serviceWorker' in navigator;
 export function reminderRow() {
   if (!home || !able()) return null;
-  return switchRow('bell', 'Ans Nachkaufen erinnern', 'Um 18 Uhr, wenn Drogerie oder Haushalt knapp wird',
+  return switchRow('bell', 'Erinnern', 'Um 18 Uhr, wenn etwas bald abläuft oder Drogerie und Haushalt knapp werden',
     () => !!home?.push && Notification.permission === 'granted', on => on ? turnOn() : turnOff());
 }
 async function turnOn() {
