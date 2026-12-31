@@ -1,6 +1,6 @@
 # Server von „Vorrat“
 
-Ein Cloudflare Worker mit dem Namen `vorrat`. Er besteht aus `server/index.js`, `server/push.js` und den gemeinsamen Regeln `list-data.js`, `use-data.js`, `keep-data.js`, `categories.js` und `stock-data.js` (davon nur der Teil bis „Minus und Anzahl“), ohne Bibliotheken und ohne Build-Schritt.
+Ein Cloudflare Worker mit dem Namen `vorrat`. Er besteht aus `server/index.js`, `server/push.js` und den gemeinsamen Regeln `list-data.js`, `use-data.js`, `keep-data.js`, `categories.js` (davon genügt `norm`) und `stock-data.js` (davon nur der Teil bis „Minus und Anzahl“), ohne Bibliotheken und ohne Build-Schritt.
 
 - `House`: ein Durable Object je Haushalt mit Liste, Vorrat, Bonnamen und Geräten. Es lernt den Verbrauch, zählt Drogerie und Haushalt herunter, kennt die Haltbarkeit und schickt um 18 Uhr höchstens eine Benachrichtigung am Tag, verschlüsselt über den Zustelldienst des Browsers. Von Bons kommen nur Artikel, Menge und Tag an, Laden und Bonname nur als Prüfsumme, Beträge gar nicht. Zugänge sind nur als Prüfsumme gespeichert.
 - Täglich um 18 Uhr fasst `fold()` je Artikel zusammen, was älter als ein Jahr ist. Bestand und die letzten fünf Einkäufe bleiben.
