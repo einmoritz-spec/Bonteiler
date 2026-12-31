@@ -3,7 +3,7 @@ import { CAT, CATEGORIES, guessCategory } from './categories.js';
 import { prepare } from './keyboard.js';
 
 const KEY = 'bonteiler-v1';
-const EMPTY = () => ({ bons: [], memory: {}, names: {}, cats: {}, list: [], goods: [], moves: [], words: {} });
+const EMPTY = () => ({ bons: [], memory: {}, names: {}, cats: {}, list: [], goods: [], moves: [], known: {}, words: {} });
 
 export const $ = (s, el = document) => el.querySelector(s);
 export const $$ = (s, el = document) => [...el.querySelectorAll(s)];

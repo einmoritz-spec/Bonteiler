@@ -121,7 +121,7 @@ function reveal(input, host) {
 
 /* ---------- Tasten zeichnen ---------- */
 const key = (k, label, cls = '', name = '') => `<button type="button" tabindex="-1" data-k="${esc(k)}" class="${cls}" ${name ? `aria-label="${name}"` : ''}><span>${label}</span></button>`;
-const nextField = () => { const all = field.form ? $$(FIELDS, field.form) : []; return all[all.indexOf(field) + 1]; };
+const nextField = () => { const all = field.form ? $$(FIELDS, field.form).filter(x => x === field || x.offsetParent) : []; return all[all.indexOf(field) + 1]; };
 
 function layout() {
   const pad = padOf(field), next = nextField();
@@ -136,7 +136,7 @@ function layout() {
       <div>${digits('789')}${money ? phone : key('less', icon('minus', 22), 'fn', 'Eins weniger')}</div>
       <div>${money ? key(',', ',', 'char', 'Komma') : phone}${digits('0')}${go}</div>`;
   } else {
-    const letter = c => key(c, `${esc(c)}${ALT[c] > '/' && ALT[c] < ':' ? `<sup>${ALT[c]}</sup>` : ''}`, 'char');
+    const letter = c => key(c, esc(c), 'char');
     const [a, b, c] = (signs ? SIGNS : LETTERS).map(row => [...row].map(letter).join(''));
     board.innerHTML = `<div>${a}</div><div>${b}</div>
       <div>${signs ? '' : key('shift', icon('shift', 21), 'fn wide', 'Groß schreiben')}${c}${back}</div>

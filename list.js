@@ -54,10 +54,12 @@ const knownProducts = () => {
 
 // Namensfeld eines Artikels: schlägt bekannte Namen vor, so heißt dasselbe überall gleich
 export function foodNames(input) {
-  const vocab = vocabulary(products(entries(state.bons, catOf)), state.words, isoMinute(new Date())), was = input.value;
+  const now = isoMinute(new Date()), words = { ...state.words }, was = input.value;
+  for (const g of state.goods) if (!g.gone) words[productId(g.name)] ||= { name: g.name, n: 1, at: now };
+  const vocab = vocabulary(products(entries(state.bons, catOf)), words, now);
   return {
     suggest: text => text === was ? [] : predict(vocab, text).filter(v => v.name !== text).map(v => ({ name: v.name })),
-    pick: s => { input.value = s.name; input.setSelectionRange(s.name.length, s.name.length); redraw(); },
+    pick: s => { input.value = s.name; input.setSelectionRange(s.name.length, s.name.length); input.dispatchEvent(new Event('input', { bubbles: true })); },
   };
 }
 

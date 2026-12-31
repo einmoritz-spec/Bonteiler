@@ -10,11 +10,13 @@ import { tickBought, changeList, foodNames } from './list.js';
 import { newId, connect, home } from './sync.js';
 import { invite, shareStatus } from './share.js';
 import { touch, ownKeys, setOwnKeys, setupKeys, redraw } from './keyboard.js';
-import { change, stockChanges } from './stock.js';
-import { backup, backupHint, backupStatus, markLoaded } from './backup.js';
+import { change, stockChanges, book, rebook, takeBack, hasGoods, settleBooked, startPast, assign } from './stock.js';
+import { forHome } from './stock-data.js';
+import { addDays, backup, backupHint, backupStatus, markLoaded } from './backup.js';
 
 const CHOICES = [['halb', '½'], ['sie', 'Ganz']];
 const HOME_ROWS = 5;
+const BOOK_DAYS = 14; // ältere Bons sind Kaufverlauf und füllen den Vorrat nicht
 
 /* ---------- Bons einlesen ---------- */
 const shopNames = () => [...new Set(state.bons.map(shopOf))].filter(x => x !== 'Bon').sort();
@@ -45,6 +47,7 @@ async function takeFiles(files) {
         const prev = Object.fromEntries(existing.items.map(i => [i.key, i.choice]));
         r.items.forEach(i => { i.choice = prev[i.key] || (i.coupon ? 'ich' : state.memory[i.key]) || 'ich'; });
         Object.assign(existing, { items: r.items, total: r.total, mismatch: r.mismatch, shop: r.shop });
+        rebook(existing);
       }
       last = existing;
     } else {
@@ -56,6 +59,7 @@ async function takeFiles(files) {
       r.settled = false;
       state.bons.push(r); fresh.push(r);
       added++; last = r;
+      if (forHome(r) && r.date >= addDays(isoDay(new Date()), -BOOK_DAYS) && hasGoods(r)) book(r);
     }
     sortBons(); save();
   }
@@ -141,6 +145,12 @@ register('bon', (el, r) => {
   const bon = state.bons.find(b => b.id === r.bon);
   if (!bon) { el.append(html('<p class="empty">Diesen Bon gibt es nicht mehr.</p>')); return { title: 'Bon' }; }
   if (bon.check || bon.mismatch) el.append(checkHint(bon));
+  if (bon.in && Object.keys(bon.in).length) {
+    const n = Object.keys(bon.in).length, ask = bon.ask?.length;
+    const card = html(`<div class="card remind"><div class="row"><span class="well">${icon('stock', 21)}</span><span class="grow"><b>${n} im Vorrat</b>${ask ? `<small>${ask === 1 ? 'Einen neuen' : `${ask} neue`} kurz zuordnen</small>` : ''}</span></div>${ask ? '<button class="soft">Zuordnen</button>' : ''}</div>`);
+    if (ask) $('.soft', card).onclick = () => assign(bon, renameItem, () => tickBought([bon]));
+    el.append(card);
+  }
   const split = html('<div class="split"><span>Wer zahlt was?</span><button class="soft" id="rest"></button></div>');
   $('#rest', split).onclick = () => shareRest(bon);
   el.append(split);
@@ -261,6 +271,7 @@ const showCents = c => (c / 100).toFixed(2).replace('.', ',');
 function recount(bon) {
   bon.mismatch = bon.total - bon.items.reduce((s, i) => s + i.price, 0);
   bon.edited = true;
+  rebook(bon);
   save(); closeSheet(); render();
 }
 
@@ -287,7 +298,7 @@ function editItem(bon, item) {
   if (item) $('.quiet', d).onclick = () => {
     const at = bon.items.indexOf(item), was = { mismatch: bon.mismatch, edited: bon.edited };
     bon.items.splice(at, 1); recount(bon);
-    toast('Artikel gelöscht', { label: 'Rückgängig', fn: () => { bon.items.splice(at, 0, item); Object.assign(bon, was); save(); render(); } });
+    toast('Artikel gelöscht', { label: 'Rückgängig', fn: () => { bon.items.splice(at, 0, item); Object.assign(bon, was); rebook(bon); save(); render(); } });
   };
 }
 
@@ -318,10 +329,17 @@ function bonMenu(bon, title) {
   const d = openSheet(title, `<h2>${esc(title)}</h2>
     <ul class="rows"><li><button class="row" id="edit"><span class="well">${icon('list', 20)}</span><span class="grow"><b>Laden, Datum und Summe ändern</b></span></button></li>
     <li><button class="row" id="add"><span class="well">${icon('plus', 20)}</span><span class="grow"><b>Artikel nachtragen</b></span></button></li>
+    ${bon.kept ? '' : `<li><button class="row" id="stock"><span class="well">${icon('stock', 20)}</span><span class="grow"><b>${bon.in ? 'Aus dem Vorrat nehmen' : 'In den Vorrat eintragen'}</b></span></button></li>`}
     <li><button class="row" id="remove"><span class="well">${icon('trash', 20)}</span><span class="grow"><b>Bon löschen</b></span></button></li></ul>
     <p class="hint">Tippe auf einen Namen zum Umbenennen und auf einen Preis zum Ändern.</p>`);
   $('#edit', d).onclick = () => { closeSheet(); editBon(bon); };
   $('#add', d).onclick = () => { closeSheet(); editItem(bon); };
+  if ($('#stock', d)) $('#stock', d).onclick = () => {
+    closeSheet();
+    if (bon.in) { takeBack(bon); render(); return toast('Aus dem Vorrat genommen', { label: 'Rückgängig', fn: () => { book(bon); render(); } }); }
+    if (!hasGoods(bon)) return toast('Auf diesem Bon ist nichts für den Vorrat');
+    book(bon); render();
+  };
   $('#remove', d).onclick = () => { closeSheet(); removeBon(bon); };
 }
 
@@ -346,7 +364,9 @@ function removeBon(bon) {
   state.bons.splice(idx, 1);
   save();
   if (route.depth) back(); else render();
-  toast('Bon gelöscht', { label: 'Rückgängig', fn: () => { state.bons.splice(idx, 0, bon); save(); render(); } });
+  const undo = again => ({ label: 'Rückgängig', fn: () => { state.bons.splice(idx, 0, bon); if (again) book(bon); save(); render(); } });
+  // Der Vorrat bleibt, wie er ist, außer man will es anders
+  toast('Gelöscht', bon.in && !bon.kept && Object.keys(bon.in).length ? { label: 'Auch im Vorrat', fn: () => { takeBack(bon); render(); toast('Auch aus dem Vorrat entfernt', undo(true)); } } : null, undo());
 }
 
 function paint(item, li) {
@@ -411,6 +431,7 @@ $('#jsonFile').onchange = async e => {
     if (!Array.isArray(data.bons)) throw 0;
     const ids = new Set(state.bons.map(b => b.id));
     const neu = data.bons.filter(b => !ids.has(b.id));
+    settleBooked(neu);
     state.bons.push(...neu);
     state.memory = Object.assign({}, data.memory, state.memory);
     state.names = Object.assign({}, data.names, state.names);
@@ -474,5 +495,6 @@ const code = invite(); // vor start(), das den Link aufräumt
 start();
 if (code) go('share', { code });
 addEventListener('hashchange', () => { const c = invite(); if (c) { history.replaceState(history.state, '', location.pathname); go('share', { code: c }); } });
+startPast();
 connect();
 takeShared();
