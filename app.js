@@ -12,7 +12,7 @@ import { invite, shareStatus } from './share.js';
 import { touch, ownKeys, setOwnKeys, setupKeys, redraw } from './keyboard.js';
 import { change, stockChanges, book, rebook, takeBack, hasGoods, settleBooked, startPast, assign, runDown } from './stock.js';
 import { reminderRow, answered } from './remind.js';
-import { forHome } from './stock-data.js';
+import { forHome, isMeal } from './stock-data.js';
 import { addDays, backup, backupHint, backupStatus, markLoaded } from './backup.js';
 
 const CHOICES = [['halb', '½'], ['sie', 'Ganz']];
@@ -50,6 +50,7 @@ async function takeFiles(files) {
         Object.assign(existing, { items: r.items, total: r.total, mismatch: r.mismatch, shop: r.shop });
         rebook(existing);
       }
+      if (r.meal && existing.meal == null) { existing.meal = true; rebook(existing); }
       last = existing;
     } else {
       r.items.forEach(i => {
@@ -60,7 +61,7 @@ async function takeFiles(files) {
       r.settled = false;
       state.bons.push(r); fresh.push(r);
       added++; last = r;
-      if (forHome(r) && r.date >= addDays(isoDay(new Date()), -BOOK_DAYS) && hasGoods(r)) book(r);
+      autoBook(r);
     }
     sortBons(); save();
   }
@@ -75,6 +76,15 @@ async function takeFiles(files) {
   if (!added && last && stayed) toast('Bon aktualisiert');
   tickBought(fresh);
   if (failed.length) { closeSheet(); readFailed(failed); }
+}
+
+const autoBook = bon => { if (forHome(bon) && bon.date >= addDays(isoDay(new Date()), -BOOK_DAYS) && hasGoods(bon)) book(bon); };
+
+// Restaurant oder Einkauf, von Hand umgestellt: der Vorrat zieht mit
+function setMeal(bon, on) {
+  bon.meal = on;
+  if (bon.in) rebook(bon); else autoBook(bon);
+  save(); render();
 }
 
 // Hinweis, solange gelesen wird; bei Fotos dauert das ein paar Sekunden
@@ -185,7 +195,7 @@ register('bon', (el, r) => {
   document.body.append(html('<footer id="bar"></footer>'));
   renderBar(bon); paintRest(bon);
   const title = `${bon.shop || 'REWE'} · ${fmtDate(bon.date, { day: 'numeric', month: 'short' })}`;
-  const sub = `Gesamt ${euro(bon.total)}${bon.mismatch ? ` · ${euro(bon.mismatch)} offen` : ''}`;
+  const sub = `${isMeal(bon) ? 'Restaurant · ' : ''}Gesamt ${euro(bon.total)}${bon.mismatch ? ` · ${euro(bon.mismatch)} offen` : ''}`;
   return { title, sub, actions: [{ icon: 'dots', label: 'Mehr', fn: () => bonMenu(bon, title) }] };
 });
 
@@ -327,14 +337,20 @@ function editBon(bon) {
 }
 
 function bonMenu(bon, title) {
+  const meal = isMeal(bon);
   const d = openSheet(title, `<h2>${esc(title)}</h2>
     <ul class="rows"><li><button class="row" id="edit"><span class="well">${icon('list', 20)}</span><span class="grow"><b>Laden, Datum und Summe ändern</b></span></button></li>
     <li><button class="row" id="add"><span class="well">${icon('plus', 20)}</span><span class="grow"><b>Artikel nachtragen</b></span></button></li>
-    ${bon.kept ? '' : `<li><button class="row" id="stock"><span class="well">${icon('stock', 20)}</span><span class="grow"><b>${bon.in ? 'Aus dem Vorrat nehmen' : 'In den Vorrat eintragen'}</b></span></button></li>`}
+    <li><button class="row" id="meal"><span class="well">${icon(meal ? 'basket' : 'restaurant', 20)}</span><span class="grow"><b>${meal ? 'Kein Restaurant, normaler Einkauf' : 'Das war im Restaurant'}</b></span></button></li>
+    ${bon.kept || meal ? '' : `<li><button class="row" id="stock"><span class="well">${icon('stock', 20)}</span><span class="grow"><b>${bon.in ? 'Aus dem Vorrat nehmen' : 'In den Vorrat eintragen'}</b></span></button></li>`}
     <li><button class="row" id="remove"><span class="well">${icon('trash', 20)}</span><span class="grow"><b>Bon löschen</b></span></button></li></ul>
     <p class="hint">Tippe auf einen Namen zum Umbenennen und auf einen Preis zum Ändern.</p>`);
   $('#edit', d).onclick = () => { closeSheet(); editBon(bon); };
   $('#add', d).onclick = () => { closeSheet(); editItem(bon); };
+  $('#meal', d).onclick = () => {
+    closeSheet(); setMeal(bon, !meal);
+    toast(meal ? 'Zählt als Einkauf' : 'Zählt als Restaurant', { label: 'Rückgängig', fn: () => setMeal(bon, meal) });
+  };
   if ($('#stock', d)) $('#stock', d).onclick = () => {
     closeSheet();
     if (bon.in) { takeBack(bon); render(); return toast('Aus dem Vorrat genommen', { label: 'Rückgängig', fn: () => { book(bon); render(); } }); }
