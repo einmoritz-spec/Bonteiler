@@ -439,6 +439,7 @@ $('#jsonFile').onchange = async e => {
     state.memory = Object.assign({}, data.memory, state.memory);
     state.names = Object.assign({}, data.names, state.names);
     state.cats = Object.assign({}, data.cats, state.cats);
+    state.subs = Object.assign({}, data.subs, state.subs);
     state.words = Object.assign({}, data.words, state.words);
     const onList = new Set(state.list.map(x => productId(x.name)));
     if (Array.isArray(data.list)) changeList(...data.list.filter(x => x?.name && !onList.has(productId(x.name)))

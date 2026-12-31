@@ -143,6 +143,15 @@ main > h2:first-child { margin-top: 6px; }
 .group summary::-webkit-details-marker { display: none; }
 .group summary small { flex: 1; font-size: inherit; }
 .group:not([open]) .chev { transform: rotate(-45deg); }
+/* Artikel: Kategorie, Unterkategorie, Artikel. Jede Ebene beginnt unter dem Namen der vorigen */
+.tree summary { gap: 14px; color: inherit; font-size: inherit; }
+.tree summary small { font-size: 13px; }
+.tree .chev { color: var(--muted); }
+.tree .rows { padding-left: 56px; }
+.tree .rows .rows { padding-left: 16px; }
+.tree .rows > li:last-child { background: none; }
+.tree .rows .well { display: none; }
+#sub-cat { padding-left: 56px; }
 
 /* Umschalter: Kanal mit erhabener Taste */
 .seg { display: flex; gap: 4px; padding: 5px; border-radius: 999px; background: var(--dip); box-shadow: var(--press-sm); }
