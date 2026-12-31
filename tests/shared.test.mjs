@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
 import { change, visible } from '../list-data.js';
-import { total, takeOne } from '../stock-data.js';
+import { total, takeOne, removeGood } from '../stock-data.js';
 
 registerHooks({
   resolve: (s, c, next) => s === 'cloudflare:workers'
@@ -387,4 +387,14 @@ test('Ablauf: Kauftage kommen auch an, wenn nur die letzten Bewegungen mitgehen'
   const g = w.b.s.last('stock')[0];
   assert.equal(g.moves.length, 6);
   assert.deepEqual(due({ moves: g.moves }, g, plusDays(START, 3)).day, plusDays(START, 14));
+});
+test('Server: falschen Eintrag löschen und zurückholen kommt auf beiden Handys gleich an', async () => {
+  const w = await two(), one = () => w.b.s.last('stock')[0], left = () => total({ moves: one().moves }, one());
+  await w.a.tell({ changes: [{ n: n(), t: 'good', id: 'listed-7', put: { name: 'Italienische Limone', cat: 'getraenke', unit: 'Stück', size: 20 } },
+    move('70', '7', 1, { kind: 'buy' }), move('71', '7', 155, { unit: true }), move('72', '7', -1, { unit: true, kind: 'out' })] });
+  assert.equal(left(), 174);
+  const r = removeGood({ moves: one().moves }, one(), () => 'zeroed-001', '2026-12-31'), tell = list => w.a.tell({ changes: list.map(c => ({ n: n(), ...c })) });
+  await tell(r.changes); assert.equal(left(), 0);
+  await tell(r.undo); assert.equal(left(), 174);
+  assert.deepEqual(one().moves.map(m => m.kind), ['buy', 'add', 'out']);
 });

@@ -1,7 +1,7 @@
 // Vorrat: was zu Hause ist, Minus für „eins ist alle“, das Artikelblatt und das Einbuchen von Bons
 import { CATEGORIES, CAT, norm, guessCategory } from './categories.js';
 import { isoDay, productId, shopOf } from './data.js';
-import { changeStock, total, findGood, movesOf, takeOne, takeAll, inPieces, packWord, showStock, showSize, bars, sizeFrom, asChanges, bookBon, unbook, pastOf, linesOf, nameId } from './stock-data.js';
+import { changeStock, total, findGood, movesOf, takeOne, takeAll, removeGood, inPieces, packWord, showStock, showSize, bars, sizeFrom, asChanges, bookBon, unbook, pastOf, linesOf, nameId } from './stock-data.js';
 import { daysLeft, lastsText, learn, plusDays, runsDown, tick } from './use-data.js';
 import { byText, due, dueText, held, lifeOf, soon, unsure } from './keep-data.js';
 import { home, send, sharedStock, newId } from './sync.js';
@@ -11,6 +11,7 @@ import { openAdd, addToList, onList, foodNames } from './list.js';
 import { hint } from './remind.js';
 import { similar, split, surely, tidy } from './names.js';
 import { openScan } from './scan.js';
+import { pickable, remove, removers } from './select.js';
 
 export const today = () => isoDay(new Date());
 export const loadStock = db => { state.goods = db.goods; state.moves = db.moves; state.known = db.known; };
@@ -237,6 +238,12 @@ function used(g, m, after = () => {}) {
   else toast(`${g.name} ist alle`, ...(onList(g.name) ? [] : [{ label: 'Auf die Liste', fn: () => { addToList(g.name); after(); render(); toast(`${g.name} steht auf der Liste`); } }]), undo);
 }
 
+removers.stock = ids => {
+  const goods = state.goods.filter(g => ids.includes(g.id) && !g.gone && total(state, g)), all = goods.map(g => removeGood(state, g, newId, today()));
+  if (all.length) change(...all.flatMap(x => x.changes));
+  return { names: goods.map(g => g.name), undo: () => { if (all.length) change(...all.flatMap(x => x.undo)); } };
+};
+
 const tubes = (g, now, big = '') => `<span class="packs ${big}" aria-hidden="true">${bars(g, now).map(f => `<i><b style="height:${Math.max(12, Math.round(f * 100))}%"></b></i>`).join('')}</span>`;
 
 function stillThere({ g, ...x }, redraw) {
@@ -291,7 +298,7 @@ register('stock', (el, _, setSub) => {
       <button class="round" aria-label="${esc(g.name)}: eins ist alle">${icon('minus')}</button></li>`);
     $('.bon-main', li).onclick = () => openGood(g.id, redraw);
     $('.round', li).onclick = () => used(g, takeOne(state, g, newId), redraw);
-    return li;
+    return pickable(li, 'stock', g.id);
   }
   draw();
   if (items().length || query) {
@@ -343,12 +350,14 @@ function openGood(id, redraw) {
         <li><button class="row" data-do="cat"><span>Kategorie</span><b>${esc((CAT[g.cat] || CAT.sonstiges).name)}</b><i class="chev right"></i></button></li>
         ${keepRow(g)}
         ${lastMove(g) ? `<li class="row"><span>Zuletzt</span><b>${esc(lastMove(g))}</b></li>` : ''}</ul>
-      <div class="sheet-actions"><button class="quiet" data-do="list" ${onList(g.name) ? 'disabled' : ''}>${onList(g.name) ? 'Auf der Liste' : 'Auf die Liste'}</button><button class="quiet" data-do="empty">Alles leer</button></div>`;
+      <div class="sheet-actions"><button class="quiet" data-do="list" ${onList(g.name) ? 'disabled' : ''}>${onList(g.name) ? 'Auf der Liste' : 'Auf die Liste'}</button><button class="quiet" data-do="empty">Alles leer</button></div>
+      <button class="quiet" data-do="remove">Falscher Eintrag, löschen</button>`;
     const both = () => { redraw(); if (d.isConnected) draw(); };
     const on = (sel, fn) => { $(sel, box).onclick = fn; };
     // Das Blatt geht zu, damit „Rückgängig“ zu sehen ist
     on('.cta', () => { d.close(); used(g, takeOne(state, g, newId), redraw); });
     on('[data-do=empty]', () => { d.close(); used(g, takeAll(state, g), redraw); });
+    on('[data-do=remove]', () => { d.close(); remove([`stock:${id}`]); });
     const [less, more] = box.querySelectorAll('.stepper .round');
     const step = n => { change(move({ put: { good: id, amount: loose ? n * 100 : n, unit: pieces || loose, kind: 'count' } })); both(); };
     // Weniger geht bis zum letzten Rest, ganz leer macht „alle“
@@ -405,7 +414,7 @@ function editName(g, done, join) {
   };
 }
 const SIZES = { g: [100, 200, 250, 400, 500, 1000], ml: [250, 330, 500, 750, 1000, 1500], Stück: [2, 4, 6, 8, 10, 12] }; // übliche Packungen
-export const sizeKeys = (input, unit) => setupKeys(input, { suggest: () => SIZES[unit()].map(n => ({ name: `${n.toLocaleString('de-DE')} ${unit()}`, n })), pick: s => { input.value = s.n; input.select(); } });
+export const sizeKeys = (input, unit) => setupKeys(input, { suggest: () => SIZES[unit()].map(n => ({ name: `${n.toLocaleString('de-DE')} ${unit()}`, n })), pick: s => { input.value = s.n; input.select(); input.dispatchEvent(new Event('change')); } });
 function editSize(g, set) {
   let unit = g.unit && g.unit !== 'lose' ? g.unit : 'g';
   const d = openSheet('Packungsgröße', `<h2>Eine Packung hat</h2><form><div class="fields"><label class="field"><span>Menge</span><input name="size" required inputmode="decimal" autocomplete="off" value="${g.size && g.unit !== 'lose' ? String(g.size).replace('.', ',') : ''}"></label></div>

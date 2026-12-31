@@ -408,7 +408,7 @@ body:has(> .keys):has(#page) main { padding-bottom: 350px; }
 #items .seg button { flex: none; width: 46px; min-height: 44px; padding: 0; font-size: 13px; }
 
 /* ---------- Schwebende Leiste ---------- */
-#bar, #tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; display: flex; justify-content: center; align-items: center; gap: 14px;
+#bar, #tabs, #picks { position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; display: flex; justify-content: center; align-items: center; gap: 14px;
   padding: 34px 14px calc(env(safe-area-inset-bottom) + 22px); pointer-events: none; background: linear-gradient(color-mix(in srgb, var(--bg) 0%, transparent), var(--bg) 88%); }
 .pill { display: flex; align-items: center; border-radius: 999px; background: var(--pill); box-shadow: var(--pill-shadow); pointer-events: auto; }
 #tabs .pill { gap: 2px; padding: 5px; }
@@ -417,12 +417,24 @@ body:has(> .keys):has(#page) main { padding-bottom: 350px; }
 .plus { width: 60px; height: 60px; border-radius: 50%; display: grid; place-items: center; background: var(--hot); color: #fff; pointer-events: auto;
   box-shadow: -4px -4px 12px var(--lit), 6px 8px 18px var(--dark), var(--hot-key); transition: box-shadow .2s var(--ease), transform .2s var(--ease); }
 .plus:active { box-shadow: var(--hot-press); transform: scale(.96); }
+#picks { z-index: 5; }
+#picks .pill { gap: 14px; padding: 7px; }
+#picks .round { background: none; box-shadow: none; color: var(--muted); }
+#picks b { min-width: 112px; font-size: 15px; white-space: nowrap; }
+/* Solange ausgewählt wird, steht vorn der Kreis und sonst ist nur die Suche bedienbar */
+.mark { display: none; flex: none; width: 26px; height: 26px; border-radius: 50%; place-items: center; background: var(--dip); box-shadow: inset 0 0 0 2px var(--ring), var(--press-sm); color: transparent; }
+.mark .ic { stroke-width: 2.4; }
+.picked .mark { background: var(--hot); box-shadow: none; color: #fff; }
+[data-pick] { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.picking .mark { display: grid; }
+.picking :is(#tabs, [data-pick] .check, [data-pick] .round) { display: none; }
+.picking :is(#actions, .remind, main .sheet-actions, .find-row .round, .empty .quiet) { opacity: .35; pointer-events: none; }
 #bar .pill { gap: 22px; padding: 8px 9px 8px 24px; }
 #bar .col { display: flex; flex-direction: column; white-space: nowrap; }
 #bar .col b { font-size: 16px; line-height: 1.3; }
-#bar .done { display: flex; align-items: center; gap: 6px; min-height: 46px; padding: 0 19px; border-radius: 999px; font-weight: 600; background: var(--hot); color: #fff; box-shadow: var(--hot-key); }
-#bar .done:active { box-shadow: var(--hot-press); }
-#bar .done .ic { stroke-width: 2.4; margin-left: -4px; }
+#bar .done, #picks .done { display: flex; align-items: center; gap: 6px; min-height: 46px; padding: 0 19px; border-radius: 999px; font-weight: 600; background: var(--hot); color: #fff; box-shadow: var(--hot-key); }
+#bar .done:active, #picks .done:active { box-shadow: var(--hot-press); }
+#bar .done .ic, #picks .done .ic { stroke-width: 2.4; margin-left: -4px; }
 #bar .done.on { background: var(--on); box-shadow: var(--press-sm); color: var(--gain); }
 @media (max-width: 359px) { #tabs .pill button { width: 66px; } #bar .pill { gap: 14px; padding-left: 18px; } #bar .done { padding: 0 13px; } #items .seg button { width: 40px; } #items .row { gap: 8px; } }
 /* Beim Tippen bleibt der Platz über der Tastatur für Treffer frei */
@@ -466,6 +478,8 @@ body:has(main.pair) #actions { pointer-events: auto; }
 .remind.low { gap: 4px; margin: 4px 0 20px; padding: 0 2px 0 16px; }
 .remind.low.still { margin-top: 16px; padding-right: 14px; }
 .soon + .rows { margin-bottom: 28px; }
+.hint.sum { margin: -4px 4px 0; text-align: left; }
+.hint.sum:empty { display: none; }
 .hint.keep { margin: -8px 0 22px; }
 .remind.low .row { gap: 12px; }
 .remind.low small { text-wrap: balance; }
