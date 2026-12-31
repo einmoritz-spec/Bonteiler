@@ -1,6 +1,7 @@
 // Gemeinsame Grundlage aller Seiten: gespeicherter Zustand, Navigation, kleine Helfer.
 import { CAT, CATEGORIES, SUBS, REST, guessCategory, guessSub } from './categories.js';
 import { prepare } from './keyboard.js';
+import { split } from './names.js';
 
 const KEY = 'bonteiler-v1';
 const EMPTY = () => ({ bons: [], memory: {}, names: {}, cats: {}, subs: {}, list: [], goods: [], moves: [], known: {}, words: {} });
@@ -8,6 +9,11 @@ const EMPTY = () => ({ bons: [], memory: {}, names: {}, cats: {}, subs: {}, list
 export const $ = (s, el = document) => el.querySelector(s);
 export const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 export const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// Artikelname, die Marke dahinter klein und grau
+export const nameHtml = name => {
+  const { what, brand } = split(name);
+  return brand ? `${esc(what)} <span class="brand">(${esc(brand)})</span>` : esc(name);
+};
 export const euro = c => {
   const r = Math.round(c) || 0;
   return (r / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace('-', '−') + '\u00a0€';
@@ -81,6 +87,7 @@ const ICONS = {
   keys: '<rect x="3.5" y="6.5" width="17" height="11.5" rx="2.6"/><path d="M7.2 10.2v.1M10.4 10.2v.1M13.6 10.2v.1M16.8 10.2v.1M9 14.4h6"/>',
   shift: '<path d="M12 5l6.5 7H15v6H9v-6H5.5z"/>',
   erase: '<path d="M9 6.5h11v11H9L4 12zM12 10l4 4M16 10l-4 4"/>',
+  barcode: '<path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3M8 9v6M11 9v6M13.5 9v6M16 9v6"/>',
   dots: '<path d="M12 6v.1M12 12v.1M12 18v.1" stroke-width="3"/>',
   // Kategorien
   obst: '<path d="M12 8.5c-1.6-1.6-6-1.6-6 3.7C6 16 8.4 20 10.2 20c.8 0 1.1-.5 1.8-.5s1 .5 1.8.5C15.6 20 18 16 18 12.2c0-5.3-4.4-5.3-6-3.7zM12 8.5c0-2 .8-3.5 2.5-4.5"/>',

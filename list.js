@@ -6,9 +6,10 @@ import { vocabulary, predict, nextUp, learn, relearnQty, absorb, forget } from '
 import { ownKeys, setupKeys, redraw } from './keyboard.js';
 import { change, visible } from './list-data.js';
 import { home, send, sharedList, newId, online } from './sync.js';
-import { addToStock, inStock } from './stock.js';
+import { addToStock, clean, inStock } from './stock.js';
+import { openScan } from './scan.js';
 import { hint } from './remind.js';
-import { $, esc, euro, fmtDate, plural, state, save, catOf, icon, go, register, render, html, group, segmented, toast, openSheet, closeSheet } from './core.js';
+import { $, esc, nameHtml, euro, fmtDate, plural, state, save, catOf, icon, go, register, render, html, group, segmented, toast, openSheet, closeSheet } from './core.js';
 
 const find = name => state.list.find(x => productId(x.name) === productId(name));
 export const onList = name => { const x = find(name); return !!x && !x.done; };
@@ -33,6 +34,14 @@ export function addToList(name, qty = 1) {
   // schon drauf: Menge erhöhen; war er abgehakt, beginnt er neu (das regelt change)
   if (old && !old.done) changeList({ id: old.id, set: { qty: Math.min(99, old.qty + qty) } });
   else changeList({ id: newId(), put: { name: name.slice(0, 80), qty, done: false, added: isoMinute(new Date()) } });
+}
+// Vorhandenes einmal einheitlich benennen, siehe tidyNames() in app.js
+export function tidyList(neat) {
+  for (const x of [...state.list]) {
+    const name = neat(x.name, { size: true }), other = name !== x.name && find(name);
+    if (other) changeList({ id: x.id, drop: true }, ...(x.done ? [] : [{ id: other.id, set: { done: false, qty: other.done ? x.qty : Math.max(other.qty, x.qty) } }]));
+    else if (name !== x.name) changeList({ id: x.id, set: { name } });
+  }
 }
 // „added“ sagt dem Abgleich mit neuen Bons, ab wann der Artikel gebraucht wird
 const reopen = x => changeList({ id: x.id, put: { ...entry(x), done: false, added: isoMinute(new Date()) } });
@@ -95,14 +104,14 @@ export function openAdd(to = 'list', text = '') {
   const input = $('input', d), hints = $('.hints', d), touched = [];
   input.value = text;
   const ask = () => { input.placeholder = to === 'stock' ? 'Was ist da?' : 'Was brauchst du?'; };
-  ask();
-  d.prepend(segmented([['list', 'Auf die Liste'], ['stock', 'In den Vorrat']], to, v => { to = v; ask(); $('.added', d).textContent = ''; draw(); redraw(); input.focus(); }, 'Wohin'));
+  d.dataset.to = to; ask();
+  d.prepend(segmented([['list', 'Auf die Liste'], ['stock', 'In den Vorrat']], to, v => { to = d.dataset.to = v; ask(); $('.added', d).textContent = ''; draw(); redraw(); input.focus(); }, 'Wohin'));
 
   // Ohne getippte Menge gilt die übliche
   const pick = v => { const { qty } = parse(input.value); add(v.name, qty > 1 ? qty : v.qty); };
   const add = (name, qty = 1) => {
     const typed = parse(input.value).name;
-    if (to === 'stock') addToStock(name, qty, byId.get(productId(name))?.cat); else addToList(name, qty);
+    if (to === 'stock') name = addToStock(name, qty, byId.get(productId(name))?.cat, typed || name); else addToList(name, qty);
     render();
     learn(state.words, name, { typed, prev, qty, now }); save(); refill();
     prev = productId(name); touched.push(prev);
@@ -112,7 +121,10 @@ export function openAdd(to = 'list', text = '') {
   };
   const addTyped = () => {
     const { name, qty } = parse(input.value);
-    if (name) add(vocab.find(v => v.id === productId(name))?.name || name, qty); else input.focus();
+    const known = n => vocab.find(v => v.id === productId(n))?.name;
+    // Neues bekommt gleich die einheitliche Schreibweise. Auf der Liste bleibt die Größe stehen: „Cola 1,5 l“
+    const neat = name && clean(name, { size: to === 'list' });
+    if (name) add(known(name) || known(neat) || neat, qty); else input.focus();
   };
   // Für die Liste: was fehlt. Für den Vorrat: zuerst, was auf der Liste gerade abgehakt wurde.
   const next = () => {
@@ -131,6 +143,9 @@ export function openAdd(to = 'list', text = '') {
     return found;
   };
   $('form', d).onsubmit = e => { e.preventDefault(); addTyped(); };
+  const scan = html(`<button type="button" class="scan" aria-label="Barcode scannen">${icon('barcode', 23)}</button>`);
+  scan.onclick = () => { closeSheet(); openScan(); };
+  $('form', d).append(scan);
   input.addEventListener('input', () => { if (input.value) $('.added', d).textContent = ''; draw(); });
   hints.onpointerdown = e => { if (document.activeElement === input && !e.target.matches('input')) e.preventDefault(); }; // Tastatur bleibt offen
   setupKeys(input, {
@@ -147,7 +162,7 @@ export function openAdd(to = 'list', text = '') {
     if (!open.length) return hints.replaceChildren(html('<p class="empty">Tipp ein paar Buchstaben oder wähl einen Vorschlag.</p>'));
     const ul = html('<ul class="rows"></ul>');
     ul.append(...open.map(x => {
-      const li = html(`<li class="step"><b>${esc(x.name)}</b><button aria-label="${esc(x.name)} ${x.qty > 1 ? 'weniger' : 'entfernen'}">${icon(x.qty > 1 ? 'minus' : 'trash')}</button>${qtyField(x)}<button aria-label="${esc(x.name)} mehr">${icon('plus')}</button></li>`);
+      const li = html(`<li class="step"><b>${nameHtml(x.name)}</b><button aria-label="${esc(x.name)} ${x.qty > 1 ? 'weniger' : 'entfernen'}">${icon(x.qty > 1 ? 'minus' : 'trash')}</button>${qtyField(x)}<button aria-label="${esc(x.name)} mehr">${icon('plus')}</button></li>`);
       const [less, more] = li.querySelectorAll('button');
       const set = qty => {
         if (current(x.id)) changeList(qty ? { id: x.id, set: { qty } } : { id: x.id, drop: true });
@@ -167,7 +182,7 @@ export function openAdd(to = 'list', text = '') {
     const at = g => touched.lastIndexOf(productId(g.name)), all = state.goods.filter(g => !g.gone && inStock(g.name)).sort((a, b) => at(b) - at(a) || a.name.localeCompare(b.name, 'de'));
     if (!all.length) return hints.replaceChildren(html('<p class="empty">Noch nichts im Vorrat. Tipp ein paar Buchstaben oder wähl einen Vorschlag.</p>'));
     const ul = html('<ul class="rows"></ul>');
-    ul.append(...all.map(g => html(`<li class="step"><b>${esc(g.name)}</b><small>${esc(inStock(g.name))}</small></li>`)));
+    ul.append(...all.map(g => html(`<li class="step"><b>${nameHtml(g.name)}</b><small>${esc(inStock(g.name))}</small></li>`)));
     hints.replaceChildren(html(`<h3>Im Vorrat <small>${all.length}</small></h3>`), ul);
   }
 
@@ -192,7 +207,7 @@ export function openAdd(to = 'list', text = '') {
     if (!often.length) return;
     const chips = html('<div class="chips"></div>');
     for (const v of often) {
-      const b = html(`<button><span>${esc(v.name)}</span></button>`);
+      const b = html(`<button><span>${nameHtml(v.name)}</span></button>`);
       b.onclick = () => add(v.name, qty);
       chips.append(b);
     }
@@ -242,7 +257,7 @@ register('list', el => {
 
   function row({ x, p }) {
     const li = html(`<li class="bon entry ${x.done ? 'done' : ''}"><button class="check" aria-label="${esc(x.name)} erledigt" aria-pressed="${!!x.done}"><span>${icon('check', 24)}</span></button>
-      <button class="bon-main"><span class="grow"><b>${esc(x.name)}</b></span>${x.qty > 1 ? `<span class="qty">${x.qty}×</span>` : ''}${shared && x.by ? `<i class="by" aria-label="von ${esc(x.by)}">${esc(x.by)}</i>` : ''}</button></li>`);
+      <button class="bon-main"><span class="grow"><b>${nameHtml(x.name)}</b></span>${x.qty > 1 ? `<span class="qty">${x.qty}×</span>` : ''}${shared && x.by ? `<i class="by" aria-label="von ${esc(x.by)}">${esc(x.by)}</i>` : ''}</button></li>`);
     $('.check', li).onclick = () => { if (x.done) reopen(x); else changeList({ id: x.id, set: { done: true } }); render(); };
     $('.bon-main', li).onclick = () => edit(x, p);
     return li;
@@ -250,7 +265,7 @@ register('list', el => {
 
   // Tipp auf einen Eintrag: Menge, Preise je Laden, entfernen
   function edit(x, p) {
-    const d = openSheet(x.name, `<h2>${esc(x.name)}</h2>
+    const d = openSheet(x.name, `<h2>${nameHtml(x.name)}</h2>
       <div class="stepper"><button class="round" aria-label="Weniger">${icon('minus')}</button>${qtyField(x)}<button class="round" aria-label="Mehr">${icon('plus')}</button></div>
       ${p ? `<ul class="rows">${shopPrices(p).map(s => `<li class="row"><span class="grow"><b>${esc(s.shop)}</b><small>zuletzt am ${fmtDate(s.date, { day: 'numeric', month: 'long' })}</small></span><span class="num">${euro(s.price)}</span></li>`).join('')}</ul>`
         : '<p class="empty">Den Preis kennt die App, sobald der Artikel auf einem Bon steht.</p>'}

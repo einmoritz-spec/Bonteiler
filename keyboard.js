@@ -2,7 +2,7 @@
 // Es gibt sie genau einmal. Sie kommt von selbst zu jedem Textfeld, wechselt beim Springen zwischen Feldern
 // nur die Tasten und geht mit dem letzten Feld wieder. Die Felder bleiben normale Felder (inputmode=none hält
 // die Handytastatur zurück), deshalb funktionieren Cursor, Einfügen und angeschlossene Tastaturen wie gewohnt.
-import { $, $$, esc, html, icon } from './core.js';
+import { $, $$, esc, html, icon, nameHtml } from './core.js';
 
 const KEY = 'vorrat-tastatur'; // leer = eigene Tastatur, „handy“ = die vom Handy
 const FIELDS = 'input:is(:not([type]), [type=text], [type=search])';
@@ -163,7 +163,7 @@ function draw() {
   paint();
   strip.scrollLeft = 0;
   strip.replaceChildren(...(opts.suggest?.(field.value) || []).map((s, i) => {
-    const b = html(`<button type="button" class="${i ? '' : 'first'}"><b>${esc(s.label || s.name)}</b>${s.badge ? `<em>${esc(s.badge)}</em>` : ''}</button>`);
+    const b = html(`<button type="button" class="${i ? '' : 'first'}"><b>${s.label ? esc(s.label) : nameHtml(s.name)}</b>${s.badge ? `<em>${esc(s.badge)}</em>` : ''}</button>`);
     let timer, held = false;
     const stop = () => clearTimeout(timer);
     // Lang drücken: Vorschlag loswerden

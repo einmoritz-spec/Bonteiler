@@ -1,8 +1,8 @@
-const VERSION = 'bonteiler-1798721011';
+const VERSION = 'bonteiler-1798722476';
 // Texterkennung (21 MB): erst beim ersten Foto geladen und über Updates hinweg behalten.
 // Nur erhöhen, wenn sich etwas in vendor/ocr ändert.
 const OCR = 'bonteiler-ocr-1';
-const FILES = ['./', 'index.html', 'style.css', 'app.js', 'core.js', 'pages.js', 'list.js', 'list-data.js', 'stock-data.js', 'use-data.js', 'keep-data.js', 'remind.js', 'eat.js', 'tracker.js', 'sync.js', 'share.js', 'stock.js', 'data.js', 'food.js', 'words.js', 'keyboard.js', 'categories.js', 'parser.js', 'reader.js', 'receipt.js', 'rows.js', 'ocr-worker.js', 'version.js', 'manifest.webmanifest',
+const FILES = ['./', 'index.html', 'style.css', 'app.js', 'core.js', 'pages.js', 'list.js', 'list-data.js', 'stock-data.js', 'use-data.js', 'keep-data.js', 'remind.js', 'eat.js', 'tracker.js', 'sync.js', 'share.js', 'stock.js', 'data.js', 'food.js', 'names.js', 'facts.js', 'scan.js', 'words.js', 'keyboard.js', 'categories.js', 'parser.js', 'reader.js', 'receipt.js', 'rows.js', 'ocr-worker.js', 'version.js', 'manifest.webmanifest',
   'backup.js', 'vendor/inter.woff2', 'vendor/pdf.min.mjs', 'vendor/pdf.worker.min.mjs', 'icons/vorrat-192.png', 'icons/vorrat-512.png'];
 
 self.addEventListener('install', e => {
