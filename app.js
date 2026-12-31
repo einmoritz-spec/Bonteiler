@@ -5,7 +5,9 @@ import { productId, shopOf, isoDay } from './data.js';
 import { sameBon, adoptKnown } from './receipt.js';
 import { readFile, isPdf, isImage, release } from './reader.js';
 import { showArchive } from './pages.js';
-import { tickBought } from './list.js';
+import { tickBought, changeList } from './list.js';
+import { newId, connect, home } from './sync.js';
+import { invite, shareStatus } from './share.js';
 import './stock.js';
 import { backup, backupHint, backupStatus, markLoaded } from './backup.js';
 
@@ -380,13 +382,16 @@ register('settings', el => {
   }, title));
   choice('Stil', 'vorrat-stil', [['', 'Weich'], ['flach', 'Flach']]);
   choice('Farbe', 'bonteiler-theme', [['light', 'Hell'], ['', 'Auto'], ['dark', 'Dunkel']]);
+  const share = html(`<ul class="rows"><li><button class="row"><span class="well">${icon('people', 20)}</span><span class="grow"><b>Gemeinsam nutzen</b><small>${esc(shareStatus())}</small></span><i class="chev right"></i></button></li></ul>`);
+  $('button', share).onclick = () => go('share');
+  el.append(html('<h2>Gemeinsam</h2>'), share);
   el.append(html(`<h2>Daten</h2>`));
   const card = html(`<ul class="rows">
     <li><button class="row" id="export"><span class="well">${icon('save', 20)}</span><span class="grow"><b>Sichern</b><small>${backupStatus()}</small></span></button></li>
     <li><button class="row" id="import"><span class="well">${icon('load', 20)}</span><span class="grow"><b>Laden</b><small>Aus einer Sicherung ergänzen</small></span></button></li></ul>`);
   $('#export', card).onclick = backup;
   $('#import', card).onclick = () => $('#jsonFile').click();
-  el.append(card, html(`<p class="empty">Alles bleibt auf diesem Gerät, auch deine Fotos.<br>Version ${VERSION}</p>`));
+  el.append(card, html(`<p class="empty">${home ? 'Die Liste liegt auf eurem Server. Bons und Fotos bleiben auf diesem Gerät.' : 'Alles bleibt auf diesem Gerät, auch deine Fotos.'}<br>Version ${VERSION}</p>`));
   return { title: 'Einstellungen' };
 });
 
@@ -403,7 +408,8 @@ $('#jsonFile').onchange = async e => {
     state.names = Object.assign({}, data.names, state.names);
     state.cats = Object.assign({}, data.cats, state.cats);
     const onList = new Set(state.list.map(x => productId(x.name)));
-    if (Array.isArray(data.list)) state.list.push(...data.list.filter(x => x?.name && !onList.has(productId(x.name))));
+    if (Array.isArray(data.list)) changeList(...data.list.filter(x => x?.name && !onList.has(productId(x.name)))
+      .map(({ name, qty = 1, done = false, added }) => ({ id: newId(), put: { name, qty, done, ...(added && { added }) } })));
     markLoaded(data.bons);
     sortBons();
     save(); render();
@@ -454,5 +460,9 @@ if ('launchQueue' in window) launchQueue.setConsumer(async p => {
 });
 
 
+const code = invite(); // vor start(), das den Link aufräumt
 start();
+if (code) go('share', { code });
+addEventListener('hashchange', () => { const c = invite(); if (c) { history.replaceState(history.state, '', location.pathname); go('share', { code: c }); } });
+connect();
 takeShared();

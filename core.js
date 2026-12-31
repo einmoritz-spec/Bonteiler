@@ -68,6 +68,7 @@ const ICONS = {
   stock: '<rect x="5" y="4" width="14" height="16" rx="3.2"/><path d="M5 12h14M10.2 8h3.6M10.2 16h3.6"/>',
   receipt: '<path d="M6 4h12v16l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4L6 20zM9.5 8.5h5M9.5 12.5h5"/>',
   camera: '<path d="M4 8.5h3.8L9.4 6h5.2l1.6 2.5H20V19H4z"/><circle cx="12" cy="13.4" r="3"/>',
+  people: '<circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19c.3-3.4 2.5-5.3 5.5-5.3s5.2 1.9 5.5 5.3M15.5 5.6a3.2 3.2 0 0 1 0 5.8M17 14c2 .6 3.3 2.3 3.5 5"/>',
   dots: '<path d="M12 6v.1M12 12v.1M12 18v.1" stroke-width="3"/>',
   // Kategorien
   obst: '<path d="M12 8.5c-1.6-1.6-6-1.6-6 3.7C6 16 8.4 20 10.2 20c.8 0 1.1-.5 1.8-.5s1 .5 1.8.5C15.6 20 18 16 18 12.2c0-5.3-4.4-5.3-6-3.7zM12 8.5c0-2 .8-3.5 2.5-4.5"/>',
@@ -177,6 +178,13 @@ export function render() {
     b.setAttribute('aria-label', a.label); b.onclick = a.fn;
     return b;
   }));
+}
+
+// Der andere hat etwas geändert: neu zeichnen, was davon zu sehen ist, sonst nur die Zahl in der Leiste
+export function refresh(...shows) {
+  if (shows.includes(route.view)) return render();
+  const tab = TAB_OF[route.view];
+  if (tab) $('#tabs')?.replaceWith(tabBar(tab));
 }
 
 /* ---------- Bausteine ---------- */

@@ -1,12 +1,13 @@
 # Vorrat (früher Bonteiler)
 
-Einkaufsliste, Vorrat und Kassenbons in einer App. Bons aus jedem Laden einlesen, als Foto oder PDF, und Artikel gemeinsam aufteilen. Läuft komplett im Browser, nichts verlässt das Gerät.
+Einkaufsliste, Vorrat und Kassenbons in einer App. Bons aus jedem Laden einlesen, als Foto oder PDF, und Artikel gemeinsam aufteilen. Bons bleiben auf dem Gerät. Liste und Vorrat lassen sich mit einem zweiten Handy teilen (`server/`).
 
 - **PDFs** haben meist echten Text. REWE, dm, Rossmann und IKEA liest `parser.js`, alle anderen `receipt.js`.
 - **Fotos** liest eine Texterkennung im Browser (`ocr-worker.js`, Modell PP-OCRv6 tiny in `vendor/ocr`, einmalig etwa 21 MB). `rows.js` richtet schiefe Fotos gerade und setzt die Zeilen zusammen, `receipt.js` findet Laden, Datum, Artikel und Summe. Von mehreren Deutungen gewinnt die, bei der die Artikel die Bonsumme ergeben. Bleibt etwas offen, zeigt der Bon es an, und man kann es von Hand nachtragen.
 
 - **Leiste unten**: Liste, Vorrat, Bons, daneben die runde Taste zum Hinzufügen. Die App startet im zuletzt offenen Bereich.
 - **Liste**: nach Kategorien zum Zuklappen. Schlägt bekannte Artikel beim Tippen vor und schätzt die Summe aus den letzten Preisen. Neue Bons haken Gekauftes automatisch ab.
+- **Gemeinsam nutzen** (Einstellungen): erstes Handy legt an und schickt einen Link mit Code. Danach zeigt ein Buchstabe, wer etwas eingetragen hat. Ohne Netz geht alles weiter, Änderungen werden nachgereicht (`sync.js`, Regeln in `list-data.js`, Seite `share.js`).
 - **Vorrat**: noch leer, folgt in den nächsten Bauschritten (`stock.js`).
 - **Bons**: offener Betrag und offene Bons, darunter Ausgaben, Artikel und Archiv. Abgerechnetes wandert ins Archiv.
 - **Stil**: Weich oder Flach, jeweils Hell, Auto oder Dunkel. Alle Farben und Schatten stehen als Variablen oben in `style.css`.

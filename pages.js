@@ -3,7 +3,7 @@ import { CATEGORIES, CAT, norm } from './categories.js';
 import { entries, products, productId, SORTS, unitPrice, buckets, previous, groupSum, topRest, inRange, shiftPeriod, isoDay, shopOf } from './data.js';
 import { $, $$, esc, euro, fmtDate, plural, state, save, catOf, icon, go, render, register, replaceRoute, html, toast, segmented, filterSearch, pickCategory, bonRow } from './core.js';
 
-import { addToList } from './list.js';
+import { addToList, changeList } from './list.js';
 
 const today = () => isoDay(new Date());
 const monthName = ym => fmtDate(ym + '-01', { month: 'long', year: 'numeric' });
@@ -122,7 +122,7 @@ register('product', (el, r) => {
     if (!v) { input.value = p.name; return; }
     p.keys.forEach(k => { state.names[k] = v; });
     state.bons.forEach(b => b.items.forEach(i => { if (p.keys.has(i.key)) i.name = v; }));
-    state.list.forEach(x => { if (productId(x.name) === p.id) x.name = v; });
+    changeList(...state.list.filter(x => productId(x.name) === p.id).map(x => ({ id: x.id, set: { name: v.slice(0, 80) } })));
     save(); replaceRoute({ id: productId(v) }); render();
   };
   $('#cat', el).onclick = () => pickCategory(p.cat, c => { p.keys.forEach(k => { state.cats[k] = c; }); save(); render(); });
