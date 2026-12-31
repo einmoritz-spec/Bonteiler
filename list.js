@@ -5,9 +5,11 @@ import { vocabulary, predict, nextUp, learn, relearnQty, absorb, forget } from '
 import { ownKeys, setupKeys, redraw } from './keyboard.js';
 import { change, visible } from './list-data.js';
 import { home, send, sharedList, newId, online } from './sync.js';
-import { $, esc, euro, fmtDate, plural, state, save, catOf, icon, go, register, render, html, group, toast, openSheet, closeSheet } from './core.js';
+import { addToStock, inStock } from './stock.js';
+import { $, esc, euro, fmtDate, plural, state, save, catOf, icon, go, register, render, html, group, segmented, toast, openSheet, closeSheet } from './core.js';
 
 const find = name => state.list.find(x => productId(x.name) === productId(name));
+export const onList = name => { const x = find(name); return !!x && !x.done; };
 const current = id => state.list.find(x => x.id === id);
 
 // Ältere Einträge kennen noch keine Nummer. Verbunden zählt der gemeinsame Stand.
@@ -50,6 +52,15 @@ const knownProducts = () => {
   return { known, byId: new Map(known.map(p => [p.id, p])) };
 };
 
+// Namensfeld eines Artikels: schlägt bekannte Namen vor, so heißt dasselbe überall gleich
+export function foodNames(input) {
+  const vocab = vocabulary(products(entries(state.bons, catOf)), state.words, isoMinute(new Date())), was = input.value;
+  return {
+    suggest: text => text === was ? [] : predict(vocab, text).filter(v => v.name !== text).map(v => ({ name: v.name, icon: v.cat })),
+    pick: s => { input.value = s.name; input.setSelectionRange(s.name.length, s.name.length); redraw(); },
+  };
+}
+
 // Menge zum Antippen: dort erscheint das Ziffernfeld, darüber die gängigen Mengen
 const qtyField = x => `<input class="num-in" inputmode="numeric" maxlength="2" autocomplete="off" enterkeyhint="done" aria-label="Menge ${esc(x.name)}" value="${x.qty}">`;
 function typeQty(input, set, then = () => input.blur()) {
@@ -64,35 +75,43 @@ function typeQty(input, set, then = () => input.blur()) {
 // Mit der eigenen Tastatur stehen die Vorschläge direkt über den Buchstaben und darüber die Liste,
 // sonst (Handytastatur, Computer) stehen sie als Zeilen unter dem Feld.
 let prev = ''; // zuletzt eingetragen: was meist danach kommt, wird zuerst vorgeschlagen
-export function openAdd({ text = '' } = {}) {
+export function openAdd(to = 'list', text = '') {
   const { known, byId } = knownProducts(), now = isoMinute(new Date()), own = ownKeys();
   if (absorb(state.words, state.list, now)) save();
   let vocab;
   const refill = () => { vocab = vocabulary(known, state.words, now); };
   refill();
   const parse = t => parseEntry(t, id => byId.has(id));
-  const d = openSheet('Auf die Liste', `<h2>Auf die Liste</h2><form class="search">${icon('search', 19)}<input type="text" placeholder="Was brauchst du?" aria-label="Artikel" autocomplete="off" enterkeyhint="done"></form>
+  const d = openSheet('Auf die Liste', `<form class="search">${icon('search', 19)}<input type="text" placeholder="Was brauchst du?" aria-label="Artikel" autocomplete="off" enterkeyhint="done"></form>
     <p class="added ${own ? 'unseen' : ''}" role="status"></p><div class="hints"></div>`);
   d.classList.add('tall');
   const input = $('input', d), hints = $('.hints', d), touched = [];
   input.value = text;
+  d.prepend(segmented([['list', 'Auf die Liste'], ['stock', 'In den Vorrat']], to, v => { to = v; $('.added', d).textContent = ''; draw(); redraw(); input.focus(); }, 'Wohin'));
 
   // Ohne getippte Menge gilt die übliche
   const pick = v => { const { qty } = parse(input.value); add(v.name, qty > 1 ? qty : v.qty); };
   const add = (name, qty = 1) => {
     const typed = parse(input.value).name;
-    addToList(name, qty); render();
+    if (to === 'stock') addToStock(name, qty, byId.get(productId(name))?.cat); else addToList(name, qty);
+    render();
     learn(state.words, name, { typed, prev, qty, now }); save(); refill();
     prev = productId(name); touched.push(prev);
-    $('.added', d).textContent = `${find(name).qty > 1 ? `${find(name).qty}× ` : ''}${name} steht auf der Liste`;
-    input.value = ''; input.dispatchEvent(new Event('input'));
+    $('.added', d).textContent = to === 'stock' ? `${name}: ${inStock(name)} im Vorrat` : `${find(name).qty > 1 ? `${find(name).qty}× ` : ''}${name} steht auf der Liste`;
+    input.value = ''; input.dispatchEvent(new Event('input', { bubbles: true }));
     hints.scrollTop = 0;
   };
   const addTyped = () => {
     const { name, qty } = parse(input.value);
     if (name) add(vocab.find(v => v.id === productId(name))?.name || name, qty); else input.focus();
   };
-  const next = () => nextUp(vocab, state.words, { prev, skip: new Set(state.list.filter(x => !x.done).map(x => productId(x.name))) });
+  // Für die Liste: was fehlt. Für den Vorrat: zuerst, was auf der Liste gerade abgehakt wurde.
+  const next = () => {
+    const have = new Set(vocab.filter(v => inStock(v.name)).map(v => v.id)), listed = done => state.list.filter(x => !x.done !== done).map(x => productId(x.name));
+    if (to !== 'stock') return nextUp(vocab, state.words, { prev, have, skip: new Set(listed(false)) });
+    const got = listed(true).map(id => vocab.find(v => v.id === id)).filter(v => v && !have.has(v.id)).map(v => ({ ...v, why: 'eingekauft' }));
+    return [...got, ...nextUp(vocab, state.words, { prev, skip: new Set([...have, ...got.map(v => v.id)]) })].slice(0, 8);
+  };
   const price = v => v.p ? `${euro(estimate(v.p))} · ${v.p.buys[0].shop}` : CAT[v.cat].name;
 
   // Vorschläge der Tastatur
@@ -100,7 +119,7 @@ export function openAdd({ text = '' } = {}) {
     const { name } = parse(t);
     const found = (name ? predict(vocab, name) : next()).map(v => {
       const there = find(v.name), typed = parse(t).qty;
-      return { name: v.name, icon: v.cat, qty: v.qty, badge: typed < 2 && v.qty > 1 && `${v.qty}×`, sub: there && !there.done ? `schon ${there.qty}× auf der Liste` : !name && v.why || price(v) };
+      return { name: v.name, icon: v.cat, qty: v.qty, badge: typed < 2 && v.qty > 1 && `${v.qty}×`, sub: to === 'stock' ? (inStock(v.name) ? `noch ${inStock(v.name)}` : !name && v.why || price(v)) : there && !there.done ? `schon ${there.qty}× auf der Liste` : inStock(v.name) ? `noch ${inStock(v.name)} da` : !name && v.why || price(v) };
     });
     if (name && !vocab.some(v => v.id === productId(name))) {
       const cat = guessCategory({ raw: name, name });
@@ -112,10 +131,10 @@ export function openAdd({ text = '' } = {}) {
   input.addEventListener('input', () => { if (input.value) $('.added', d).textContent = ''; draw(); });
   hints.onpointerdown = e => { if (document.activeElement === input && !e.target.matches('input')) e.preventDefault(); }; // Tastatur bleibt offen
   setupKeys(input, {
-    stay: true, suggest, pick, enter: addTyped, enterIcon: 'plus', enterLabel: 'Auf die Liste',
+    stay: true, suggest, pick, enter: addTyped, enterIcon: 'plus', enterLabel: 'Eintragen',
     forget: s => { forget(state.words, s.name, now); save(); refill(); },
     qty: { get: t => parse(t).qty, bump: t => bumpQty(t, id => byId.has(id)) },
-    swap: () => { const text = input.value; closeSheet(); openAdd({ text }); },
+    swap: () => { const text = input.value; closeSheet(); openAdd(to, text); },
   });
 
   // Was schon auf der Liste steht, Neues zuerst, Menge direkt änderbar
@@ -140,8 +159,17 @@ export function openAdd({ text = '' } = {}) {
     hints.replaceChildren(html(`<h3>Auf der Liste <small>${open.length}</small></h3>`), ul);
   }
 
+  // Was schon im Vorrat ist, eben Eingetragenes zuerst
+  function drawStock() {
+    const at = g => touched.lastIndexOf(productId(g.name)), all = state.goods.filter(g => !g.gone && inStock(g.name)).sort((a, b) => at(b) - at(a) || a.name.localeCompare(b.name, 'de'));
+    if (!all.length) return hints.replaceChildren(html('<p class="empty">Noch nichts im Vorrat. Tipp ein paar Buchstaben oder wähl einen Vorschlag.</p>'));
+    const ul = html('<ul class="rows"></ul>');
+    ul.append(...all.map(g => html(`<li class="step"><b>${esc(g.name)}</b><small>${esc(inStock(g.name))}</small></li>`)));
+    hints.replaceChildren(html(`<h3>Im Vorrat <small>${all.length}</small></h3>`), ul);
+  }
+
   function draw() {
-    if (own) return drawList();
+    if (own) return to === 'stock' ? drawStock() : drawList();
     hints.innerHTML = '';
     const { name, qty } = parse(input.value);
     if (name) {
@@ -151,7 +179,7 @@ export function openAdd({ text = '' } = {}) {
         $('button', li).onclick = fn;
         ul.append(li);
       };
-      for (const v of predict(vocab, name, 6)) row(v.cat, v.name, v.p ? `${v.p.buys.length}× gekauft · ${v.p.buys[0].shop} · ${euro(estimate(v.p))}` : CAT[v.cat].name, () => add(v.name, qty));
+      for (const v of predict(vocab, name, 6)) row(v.cat, v.name, v.p ? `${v.p.buys.length}× gekauft · ${inStock(v.name) ? `noch ${inStock(v.name)}` : `${v.p.buys[0].shop} · ${euro(estimate(v.p))}`}` : CAT[v.cat].name, () => add(v.name, qty));
       if (!vocab.some(v => v.id === productId(name))) row(guessCategory({ raw: name, name }), `„${name}“ neu anlegen`, CAT[guessCategory({ raw: name, name })].name, addTyped);
       hints.append(ul);
       return;
@@ -194,7 +222,17 @@ register('list', el => {
       changeList(...gone.map(x => ({ id: x.id, drop: true }))); render();
       toast(`${plural(done.length, 'Artikel', 'Artikel')} entfernt`, { label: 'Rückgängig', fn: () => { putBack(gone); render(); } });
     };
-    el.append(html(`<h2>Erledigt <small>${done.length}</small></h2>`), ul, clear);
+    // Ohne Bon: Gekauftes von Hand in den Vorrat räumen
+    const put = html('<button class="quiet">In den Vorrat</button>');
+    put.onclick = () => {
+      const gone = done.map(o => o.x);
+      gone.forEach(x => addToStock(x.name, x.qty, byId.get(productId(x.name))?.cat));
+      changeList(...gone.map(x => ({ id: x.id, drop: true }))); render();
+      toast(`${plural(gone.length, 'Artikel', 'Artikel')} im Vorrat`);
+    };
+    const both = html('<div class="sheet-actions"></div>');
+    both.append(clear, put);
+    el.append(html(`<h2>Erledigt <small>${done.length}</small></h2>`), ul, both);
   }
 
   function row({ x, p }) {

@@ -54,16 +54,18 @@ const padOf = x => x.dataset.pad || (/decimal|numeric/.test(x.dataset.mode) ? x.
 /* ---------- Kommen und gehen ---------- */
 let el, strip, board, field = null, opts = {}, start = '', signs = false, shift = null, watcher, moving; // shift: null = von selbst
 
-document.addEventListener('pointerdown', e => { const x = e.target.closest?.(FIELDS); if (x) prepare(x.parentElement); }, true);
-document.addEventListener('focusin', e => { if (e.target.matches(FIELDS) && ownKeys()) show(e.target); });
-document.addEventListener('blur', e => { // schon beim Hinweg: manche Felder verschwinden mit dem Verlassen
-  if (e.target !== field) return;
-  leave();
-  // Kurz warten: springt der Cursor ins nächste Feld, bleibt sie einfach stehen
-  setTimeout(() => { if (document.activeElement !== field) hide(); }, 90);
-}, true);
-document.addEventListener('input', e => { if (e.target === field) draw(); });
-document.addEventListener('change', e => { if (e.isTrusted && e.target === field) start = field.value; });
+if (globalThis.document) { // die Tests laden diese Datei ohne Browser
+  document.addEventListener('pointerdown', e => { const x = e.target.closest?.(FIELDS); if (x) prepare(x.parentElement); }, true);
+  document.addEventListener('focusin', e => { if (e.target.matches(FIELDS) && ownKeys()) show(e.target); });
+  document.addEventListener('blur', e => { // schon beim Hinweg: manche Felder verschwinden mit dem Verlassen
+    if (e.target !== field) return;
+    leave();
+    // Kurz warten: springt der Cursor ins nächste Feld, bleibt sie einfach stehen
+    setTimeout(() => { if (document.activeElement !== field) hide(); }, 90);
+  }, true);
+  document.addEventListener('input', e => { if (e.target === field) draw(); });
+  document.addEventListener('change', e => { if (e.isTrusted && e.target === field) start = field.value; });
+}
 
 // Getipptes meldet der Browser hier nicht selbst als Änderung
 function leave() {
@@ -128,9 +130,9 @@ function layout() {
   el.classList.toggle('pad', !!pad);
   el.classList.toggle('bare', !opts.suggest);
   if (pad) {
-    const digits = s => [...s].map(c => key(c, c, 'char')).join(''), money = pad === 'decimal';
+    const digits = s => [...s].map(c => key(c, c, 'char')).join(''), money = pad !== 'numeric';
     board.innerHTML = `<div>${digits('123')}${back}</div>
-      <div>${digits('456')}${money ? key('sign', '+/−', 'fn', 'Vorzeichen wechseln') : key('more', icon('plus', 22), 'fn', 'Eins mehr')}</div>
+      <div>${digits('456')}${pad === 'price' ? key('sign', '+/−', 'fn', 'Vorzeichen wechseln') : money ? key('00', '00', 'fn') : key('more', icon('plus', 22), 'fn', 'Eins mehr')}</div>
       <div>${digits('789')}${money ? phone : key('less', icon('minus', 22), 'fn', 'Eins weniger')}</div>
       <div>${money ? key(',', ',', 'char', 'Komma') : phone}${digits('0')}${go}</div>`;
   } else {
@@ -187,7 +189,7 @@ function insert(text) {
   if (document.activeElement !== field) field.focus({ preventScroll: true });
   const { value, selectionStart: a, selectionEnd: b } = field, next = value.slice(0, a) + text + value.slice(b);
   if (field.maxLength >= 0 && next.length > field.maxLength) return;
-  if (padOf(field) === 'decimal' && !/^[-−]?\d*(,\d{0,2})?$/.test(next.replace('.', ','))) return; // höchstens ein Komma, zwei Stellen
+  if (/decimal|price/.test(padOf(field)) && !/^[-−]?\d*(,\d{0,2})?$/.test(next.replace('.', ','))) return; // höchstens ein Komma, zwei Stellen
   field.setRangeText(text, a, b, 'end');
   changed();
 }

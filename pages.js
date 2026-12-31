@@ -3,24 +3,15 @@ import { CATEGORIES, CAT, norm } from './categories.js';
 import { entries, products, productId, SORTS, unitPrice, buckets, previous, groupSum, topRest, inRange, shiftPeriod, isoDay, isoMinute, shopOf } from './data.js';
 import { $, $$, esc, euro, fmtDate, plural, state, save, catOf, icon, go, render, register, replaceRoute, html, toast, segmented, filterSearch, pickCategory, bonRow } from './core.js';
 
-import { addToList, changeList } from './list.js';
+import { addToList, changeList, foodNames } from './list.js';
 import { vocabulary, predict } from './food.js';
-import { setupKeys, redraw } from './keyboard.js';
+import { setupKeys } from './keyboard.js';
 
 const today = () => isoDay(new Date());
 const monthName = ym => fmtDate(ym + '-01', { month: 'long', year: 'numeric' });
 const shops = () => [...new Set(state.bons.map(shopOf))].sort();
 const shopOptions = () => [['', 'Alle Läden'], ...shops().map(s => [s, s])];
 const empty = text => html(`<p class="empty">${text}</p>`);
-
-// Namensfeld eines Artikels: schlägt bekannte Namen vor, so heißt dasselbe überall gleich
-export function foodNames(input) {
-  const vocab = vocabulary(products(entries(state.bons, catOf)), state.words, isoMinute(new Date())), was = input.value;
-  return {
-    suggest: text => text === was ? [] : predict(vocab, text).filter(v => v.name !== text).map(v => ({ name: v.name, icon: v.cat })),
-    pick: s => { input.value = s.name; input.setSelectionRange(s.name.length, s.name.length); redraw(); },
-  };
-}
 
 // Eigene Tastatur an der Suche: schlägt nur vor, was es hier auch gibt
 function withKeys(find, places = []) {

@@ -2,9 +2,11 @@
 // House: ein Objekt je Haushalt mit Liste und Geräten. Door: Kopplungscodes und Bremse gegen Ausprobieren.
 import { DurableObject } from 'cloudflare:workers';
 import { change, target, visible } from '../list-data.js';
+import { changeStock, movesOf, step, KINDS } from '../stock-data.js';
 
 const MIN = 60e3, DAY = 24 * 60 * MIN;
-const CODE_FOR = 10 * MIN, MAX_DEVICES = 8, MAX_ROWS = 500, MAX_CHANGES = 100;
+const CODE_FOR = 10 * MIN, MAX_DEVICES = 8, MAX_ROWS = 500, MAX_GOODS = 1000, MAX_CHANGES = 100;
+const TAIL = 6; // so viele letzte Bewegungen je Artikel bekommt die App, davor steht nur der Bestand
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // ohne I, O, 0, 1: 32 Zeichen, gleichmäßig verteilt
 
 const bytes = n => crypto.getRandomValues(new Uint8Array(n));
@@ -20,10 +22,27 @@ const FIELDS = {
   added: v => typeof v === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(v),
   nr: v => Number.isInteger(v) && v >= 0 && v < 1e9,
 };
+const GOOD = {
+  name: FIELDS.name,
+  cat: v => typeof v === 'string' && /^[a-z]{2,20}$/.test(v),
+  unit: v => ['', 'g', 'ml', 'Stück'].includes(v),
+  size: v => v === null || (typeof v === 'number' && v > 0 && v <= 1e5),
+};
+const MOVE = {
+  good: v => isId(v),
+  amount: v => Number.isFinite(v) && Math.abs(v) <= 1e6,
+  unit: FIELDS.done,
+  kind: v => KINDS.includes(v),
+  day: v => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v),
+};
 const isId = v => typeof v === 'string' && /^[\w-]{8,40}$/.test(v);
-const only = (o, keys) => isObj(o) && Object.keys(o).length > 0 && Object.keys(o).every(k => keys.includes(k) && FIELDS[k](o[k]));
+const only = (o, keys, rule = FIELDS) => isObj(o) && Object.keys(o).length > 0 && Object.keys(o).every(k => keys.includes(k) && rule[k](o[k]));
+const all = (o, rule, need) => only(o, Object.keys(rule), rule) && need.every(k => k in o);
 export function valid(c) {
   if (!isObj(c) || !isId(c.id)) return false;
+  if (c.t === 'good') return c.put ? all(c.put, GOOD, ['name', 'cat']) : only(c.set, Object.keys(GOOD), GOOD);
+  if (c.t === 'move') return c.put ? all(c.put, MOVE, ['good', 'amount', 'kind']) : c.drop === true;
+  if (c.t !== undefined) return false;
   if (c.put) return only(c.put, ['name', 'qty', 'done', 'added', 'nr']) && 'name' in c.put && 'qty' in c.put;
   if (c.set) return only(c.set, ['name', 'qty', 'done', 'added']);
   return c.drop === true;
@@ -42,14 +61,23 @@ export class House extends DurableObject {
     this.sql = ctx.storage.sql;
     // Tabellen legt erst create() an: Anfragen mit erfundener Adresse hinterlassen nichts
     this.ready = this.sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'devices'").toArray().length > 0;
+    if (this.ready) this.tables();
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
 
+  tables() {
+    this.sql.exec(`
+      CREATE TABLE IF NOT EXISTS goods (id TEXT PRIMARY KEY, name TEXT, cat TEXT, unit TEXT, size REAL, nr INTEGER, gone INTEGER, into_id TEXT);
+      CREATE TABLE IF NOT EXISTS moves (id TEXT PRIMARY KEY, good TEXT, amount REAL, unit INTEGER, kind TEXT, day TEXT, by TEXT, nr INTEGER, gone INTEGER);
+      CREATE INDEX IF NOT EXISTS moves_good ON moves (good, nr);
+      CREATE INDEX IF NOT EXISTS moves_nr ON moves (nr);`);
+  }
   async create(who) {
     this.sql.exec(`
       CREATE TABLE devices (id TEXT PRIMARY KEY, letter TEXT, kind TEXT, key TEXT, seen INTEGER);
       CREATE TABLE list (id TEXT PRIMARY KEY, name TEXT, qty INTEGER, done INTEGER, added TEXT, by TEXT, nr INTEGER, gone INTEGER, into_id TEXT, at INTEGER);
       CREATE TABLE seen (n TEXT PRIMARY KEY, at INTEGER);`);
+    this.tables();
     this.ready = true;
     return this.add(who);
   }
@@ -77,7 +105,7 @@ export class House extends DurableObject {
     server.serializeAttachment({ ...device, house });
     this.tidy();
     this.touch(device.id);
-    server.send(JSON.stringify({ me: device.id, letter: device.letter, list: visible(this.rows()) }));
+    server.send(JSON.stringify({ me: device.id, letter: device.letter, list: visible(this.rows()), stock: this.goods().filter(g => !g.gone).map(g => this.shelf(g)), whole: true }));
     this.tell(() => ({ devices: this.devices() }));
     return reply();
   }
@@ -95,24 +123,49 @@ export class House extends DurableObject {
 
   // Jede Änderung hat eine eigene Nummer n. Kommt sie noch einmal an, zählt sie nicht erneut.
   changes(ws, who, list) {
-    const rows = this.rows(), ok = [], alias = {};
-    let live = visible(rows).length;
+    const rows = this.rows(), goods = this.goods(), ok = [], alias = {}, touched = new Set();
+    let live = visible(rows).length, listed = false;
     for (const c of list) {
       if (!isObj(c) || !isId(c.n)) continue;
       ok.push(c.n); // auch Ungültiges bestätigen, sonst schickt das Gerät es ewig
       if (!valid(c)) continue;
       if (!this.sql.exec('SELECT 1 FROM seen WHERE n = ?', c.n).toArray().length) {
         this.sql.exec('INSERT INTO seen VALUES (?, ?)', c.n, Date.now());
-        if (c.put && live >= MAX_ROWS) continue;
-        change(rows, c, who.letter).forEach(r => this.store(r));
-        live = visible(rows).length;
+        if (c.t) this.stock(goods, c, who.letter).forEach(id => touched.add(id));
+        else {
+          if (c.put && live >= MAX_ROWS) continue;
+          change(rows, c, who.letter).forEach(r => this.store(r));
+          live = visible(rows).length; listed = true;
+        }
       }
-      const t = target(rows, c.id);
+      if (c.t === 'move') continue;
+      const t = target(c.t ? goods : rows, c.id);
       if (t && t.id !== c.id) alias[c.id] = t.id;
     }
     this.touch(who.id);
-    const now = visible(rows);
-    this.tell(s => s === ws ? { list: now, ok, alias } : { list: now });
+    const news = {
+      ...(listed && { list: visible(rows) }),
+      ...(touched.size && { stock: goods.filter(g => touched.has(g.id) && !g.gone).map(g => this.shelf(g)) }),
+    };
+    ws.send(JSON.stringify({ ...news, ok, alias }));
+    if (listed || touched.size) this.tell(() => news, ws);
+  }
+
+  // Vorrat: gerechnet wird mit derselben Regel wie in der App, geladen nur, was die Änderung braucht
+  stock(goods, c, letter) {
+    if (c.t === 'good' && c.put && goods.length >= MAX_GOODS) return [];
+    const db = { goods, moves: c.t === 'move' ? this.moves('id = ? OR nr = (SELECT MAX(nr) FROM moves)', c.id) : [] };
+    const done = changeStock(db, c, letter);
+    for (const g of done.goods) this.sql.exec('INSERT OR REPLACE INTO goods VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      g.id, g.name, g.cat, g.unit, g.size, g.nr, g.gone ? 1 : 0, g.into || null);
+    for (const m of done.moves) this.sql.exec('INSERT OR REPLACE INTO moves VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      m.id, m.good, m.amount, +m.unit, m.kind, m.day || '', m.by, m.nr, m.gone ? 1 : 0);
+    return done.goods.map(g => g.id);
+  }
+  // Ein Artikel mit seinen letzten Bewegungen und dem Bestand davor
+  shelf(g) {
+    const moves = movesOf({ moves: this.moves('good = ? AND gone = 0', g.id) }, g), cut = Math.max(0, moves.length - TAIL);
+    return { ...g, start: moves.slice(0, cut).reduce((t, m) => step(t, m, g), 0), moves: moves.slice(cut) };
   }
 
   async code(ws, house) {
@@ -137,6 +190,14 @@ export class House extends DurableObject {
     return this.sql.exec('SELECT * FROM list').toArray().map(({ into_id, at, done, gone, ...r }) =>
       ({ ...r, done: !!done, ...(gone && { gone: true }), ...(into_id && { into: into_id }) }));
   }
+  goods() {
+    return this.sql.exec('SELECT * FROM goods ORDER BY nr').toArray().map(({ into_id, gone, ...g }) =>
+      ({ ...g, start: 0, ...(gone && { gone: true }), ...(into_id && { into: into_id }) }));
+  }
+  moves(where, id) {
+    return this.sql.exec(`SELECT * FROM moves WHERE ${where}`, id).toArray().map(({ unit, gone, ...m }) =>
+      ({ ...m, unit: !!unit, ...(gone && { gone: true }) }));
+  }
   store(r) {
     this.sql.exec('INSERT OR REPLACE INTO list VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       r.id, r.name, r.qty, +r.done, r.added, r.by, r.nr, r.gone ? 1 : 0, r.into || null, Date.now());
@@ -147,8 +208,8 @@ export class House extends DurableObject {
     this.sql.exec('DELETE FROM list WHERE gone = 1 AND at < ?', old);
     this.sql.exec('DELETE FROM seen WHERE at < ?', old);
   }
-  tell(what) {
-    for (const s of this.ctx.getWebSockets()) try { s.send(JSON.stringify(what(s))); } catch {}
+  tell(what, except) {
+    for (const s of this.ctx.getWebSockets()) if (s !== except) try { s.send(JSON.stringify(what())); } catch {}
   }
 }
 

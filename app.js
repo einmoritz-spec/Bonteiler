@@ -5,12 +5,12 @@ import { productId, shopOf, isoDay } from './data.js';
 import { sameBon, adoptKnown } from './receipt.js';
 import { readFile, isPdf, isImage, release } from './reader.js';
 import { norm } from './categories.js';
-import { showArchive, foodNames } from './pages.js';
-import { tickBought, changeList } from './list.js';
+import { showArchive } from './pages.js';
+import { tickBought, changeList, foodNames } from './list.js';
 import { newId, connect, home } from './sync.js';
 import { invite, shareStatus } from './share.js';
 import { touch, ownKeys, setOwnKeys, setupKeys, redraw } from './keyboard.js';
-import './stock.js';
+import { change, stockChanges } from './stock.js';
 import { backup, backupHint, backupStatus, markLoaded } from './backup.js';
 
 const CHOICES = [['halb', '½'], ['sie', 'Ganz']];
@@ -268,7 +268,7 @@ function recount(bon) {
 function editItem(bon, item) {
   const d = openSheet(item ? 'Artikel ändern' : 'Artikel nachtragen', `<h2>${item ? 'Artikel ändern' : 'Artikel nachtragen'}</h2><form><div class="fields">
     <label class="field"><span>Artikel</span><input name="label" required autocomplete="off" value="${esc(item?.name || '')}"></label>
-    <label class="field"><span>Preis in €</span><input name="price" required ${item ? 'autofocus' : ''} data-pad="decimal" inputmode="${item?.price < 0 ? 'text' : 'decimal'}" autocomplete="off" value="${item ? showCents(item.price) : bon.mismatch > 0 ? showCents(bon.mismatch) : ''}"></label></div>
+    <label class="field"><span>Preis in €</span><input name="price" required ${item ? 'autofocus' : ''} data-pad="price" inputmode="${item?.price < 0 ? 'text' : 'decimal'}" autocomplete="off" value="${item ? showCents(item.price) : bon.mismatch > 0 ? showCents(bon.mismatch) : ''}"></label></div>
     <button class="cta">Speichern</button></form>${item ? '<button class="quiet">Artikel löschen</button>' : ''}`);
   setupKeys($('[name=label]', d), foodNames($('[name=label]', d)));
   $('form', d).onsubmit = e => {
@@ -399,7 +399,7 @@ register('settings', el => {
     <li><button class="row" id="import"><span class="well">${icon('load', 20)}</span><span class="grow"><b>Laden</b><small>Aus einer Sicherung ergänzen</small></span></button></li></ul>`);
   $('#export', card).onclick = backup;
   $('#import', card).onclick = () => $('#jsonFile').click();
-  el.append(card, html(`<p class="empty">${home ? 'Die Liste liegt auf eurem Server. Bons und Fotos bleiben auf diesem Gerät.' : 'Alles bleibt auf diesem Gerät, auch deine Fotos.'}<br>Version ${VERSION}</p>`));
+  el.append(card, html(`<p class="empty">${home ? 'Liste und Vorrat liegen auf eurem Server. Bons und Fotos bleiben auf diesem Gerät.' : 'Alles bleibt auf diesem Gerät, auch deine Fotos.'}<br>Version ${VERSION}</p>`));
   return { title: 'Einstellungen' };
 });
 
@@ -419,6 +419,7 @@ $('#jsonFile').onchange = async e => {
     const onList = new Set(state.list.map(x => productId(x.name)));
     if (Array.isArray(data.list)) changeList(...data.list.filter(x => x?.name && !onList.has(productId(x.name)))
       .map(({ name, qty = 1, done = false, added }) => ({ id: newId(), put: { name, qty, done, ...(added && { added }) } })));
+    if (Array.isArray(data.goods) && Array.isArray(data.moves)) change(...stockChanges(data));
     markLoaded(data.bons);
     sortBons();
     save(); render();

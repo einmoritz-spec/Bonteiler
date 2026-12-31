@@ -166,22 +166,23 @@ export function predict(vocab, text, limit = 8) {
 }
 
 /* ---------- Ohne Eingabe ---------- */
-// Was passt gerade jetzt? Dazu, was meist zusammen mit dem letzten Eintrag kommt. Gerade erst Gekauftes steht ganz hinten.
-export function nextUp(vocab, words, { prev = '', skip, limit = 8 }) {
+// Was passt gerade jetzt? Dazu, was meist zusammen mit dem letzten Eintrag kommt. Gerade erst Gekauftes
+// und was noch im Vorrat ist (have) steht ganz hinten.
+export function nextUp(vocab, words, { prev = '', skip, have = new Set(), limit = 8 }) {
   const last = vocab.find(v => v.id === prev), after = words[prev]?.next || {};
   const bons = new Set(last?.p?.buys.map(b => b.bon));
   const follow = Object.values(after).reduce((s, n) => s + n, 0);
   const rate = v => {
     const n = after[v.id] || 0, pair = follow ? 3 * n / (follow + 1) : 0;
     const same = bons.size > 1 ? new Set(v.p?.buys.map(b => b.bon).filter(b => bons.has(b))).size / bons.size : 0;
-    const why = n > 1 && n / follow >= .4 ? `passt zu ${last?.name || words[prev].name}` : v.why;
-    return { v: { ...v, why }, s: v.s + (pair + same) * Math.min(1, v.due) };
+    const why = have.has(v.id) ? '' : n > 1 && n / follow >= .4 ? `passt zu ${last?.name || words[prev].name}` : v.why;
+    return { v: { ...v, why }, s: have.has(v.id) ? v.s / 100 : v.s + (pair + same) * Math.min(1, v.due) };
   };
   const open = vocab.filter(v => !skip.has(v.id) && v.cat !== 'wohnen');
-  const own = open.filter(v => v.own).map(rate).sort((a, b) => b.s - a.s);
+  const own = open.filter(v => v.own || have.has(v.id)).map(rate).sort((a, b) => b.s - a.s);
   const good = own.filter(x => x.s > .15).map(x => x.v), rest = own.filter(x => x.s <= .15).map(x => x.v);
   // Wer gestern Bio Eier gekauft hat, braucht auch keine „Eier“
-  const covered = vocab.filter(v => v.own && (skip.has(v.id) || v.due < .3)).map(v => v.key);
-  const base = open.filter(v => !v.own && !covered.some(n => n.includes(v.key)));
+  const covered = vocab.filter(v => v.own && (skip.has(v.id) || have.has(v.id) || v.due < .3)).map(v => v.key);
+  const base = open.filter(v => !v.own && !have.has(v.id) && !covered.some(n => n.includes(v.key)));
   return [...good, ...base.slice(0, Math.max(0, limit - good.length)), ...rest].slice(0, limit);
 }

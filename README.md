@@ -7,8 +7,9 @@ Einkaufsliste, Vorrat und Kassenbons in einer App. Bons aus jedem Laden einlesen
 
 - **Leiste unten**: Liste, Vorrat, Bons, daneben die runde Taste zum Hinzufügen. Die App startet im zuletzt offenen Bereich.
 - **Liste**: nach Kategorien zum Zuklappen. Schlägt bekannte Artikel beim Tippen vor und schätzt die Summe aus den letzten Preisen. Neue Bons haken Gekauftes automatisch ab.
+- **Tastatur** (`keyboard.js`): kommt auf Handy und Tablet von selbst zu jedem Textfeld, bei Mengen und Preisen als Ziffernfeld. Über den Tasten stehen Lebensmittel (`food.js`): beim Tippen passende, auch bei Tippfehlern, ohne Eingabe was gerade fehlt. Gelernt wird aus Bons, Liste und Auswahl (Häufigkeit, übliche Pause, Wochentag, Uhrzeit, Menge, was zusammengehört), nur auf dem Gerät. Bis dahin hilft der Grundwortschatz `words.js`. In den Einstellungen lässt sich die Tastatur vom Handy wählen.
 - **Gemeinsam nutzen** (Einstellungen): erstes Handy legt an und schickt einen Link mit Code. Danach zeigt ein Buchstabe, wer etwas eingetragen hat. Ohne Netz geht alles weiter, Änderungen werden nachgereicht (`sync.js`, Regeln in `list-data.js`, Seite `share.js`).
-- **Vorrat**: noch leer, folgt in den nächsten Bauschritten (`stock.js`).
+- **Vorrat**: was zu Hause ist, jede Packung ein Balken. Das Minus heißt „eins ist alle“, mit Rückgängig. Ein Tipp auf den Artikel öffnet Anzahl, Packungsgröße und Kategorie (`stock.js`, Rechenregeln in `stock-data.js`).
 - **Bons**: offener Betrag und offene Bons, darunter Ausgaben, Artikel und Archiv. Abgerechnetes wandert ins Archiv.
 - **Stil**: Weich oder Flach, jeweils Hell, Auto oder Dunkel. Alle Farben und Schatten stehen als Variablen oben in `style.css`.
 - **Archiv**: alle Bons nach Monaten, mit Suche (Laden oder Artikel). Filter liegen hinter der Taste neben der Suche.

@@ -3,11 +3,12 @@
 //   base   zuletzt vom Server gemeldete Liste      wait   eigene Änderungen, die er noch nicht bestätigt hat
 // Zu sehen ist immer base mit wait darauf. So geht ohne Netz alles sofort weiter.
 import { change, visible } from './list-data.js';
+import { changeStock } from './stock-data.js';
 
 const SERVER = 'https://vorrat.einmoritz.workers.dev', KEY = 'vorrat-gemeinsam';
 const PING = 25e3, REMOVED = 4001, BATCH = 100;
 
-export let home = read(); // { house, token, me, letter, base, wait, devices } oder null
+export let home = read(); // { house, token, me, letter, base, stock, wait, devices } oder null
 let listeners = [], ws = null, sent = new Set(), retry = 0, timer, alive, waitingForCode = null;
 
 function read() {
@@ -18,13 +19,19 @@ function write() {
 }
 export const newId = () => [...crypto.getRandomValues(new Uint8Array(10))].map(b => b.toString(16).padStart(2, '0')).join('');
 export const online = () => ws?.readyState === 1;
-export const onSync = fn => listeners.push(fn); // fn('list' | 'devices' | 'removed', letzte Liste)
-const emit = (what, list) => listeners.forEach(fn => fn(what, list));
+export const onSync = fn => listeners.push(fn); // fn('list' | 'devices' | 'removed', letzter Stand { list, stock })
+const emit = (what, last) => listeners.forEach(fn => fn(what, last));
 
 export function sharedList() {
   const rows = home.base.map(r => ({ ...r }));
-  home.wait.forEach(c => change(rows, c, home.letter));
+  home.wait.forEach(c => c.t || change(rows, c, home.letter));
   return visible(rows);
+}
+export function sharedStock() {
+  const db = { goods: [], moves: [] };
+  for (const { moves, ...g } of home.stock || []) { db.goods.push(g); db.moves.push(...moves.map(m => ({ ...m }))); }
+  home.wait.forEach(c => c.t && changeStock(db, c, home.letter));
+  return db;
 }
 export function send(changes) {
   home.wait.push(...changes.map(c => ({ n: newId(), ...c })));
@@ -51,10 +58,10 @@ const kind = () => /iPad|Tablet/.test(navigator.userAgent) || (/Android/.test(na
   : /Android|iPhone/.test(navigator.userAgent) ? 'Handy' : 'Computer';
 
 // Ohne Code entsteht ein neuer Haushalt. Die eigene Liste kommt mit; steht etwas auf beiden, bleibt ein Eintrag.
-export async function pair(letter, code, list) {
+export async function pair(letter, code, list, stock) {
   const access = await post(code ? '/join' : '/create', { letter, kind: kind(), code });
-  home = { ...access, base: [], devices: [], wait: [] };
-  send(list.filter(x => !code || !x.done).map(({ name, qty, done, added }) => ({ id: newId(), put: { name: name.slice(0, 80), qty, done, ...(added && { added }) } })));
+  home = { ...access, base: [], stock: [], devices: [], wait: [] };
+  send([...list.filter(x => !code || !x.done).map(({ name, qty, done, added }) => ({ id: newId(), put: { name: name.slice(0, 80), qty, done, ...(added && { added }) } })), ...stock]);
 }
 export function requestCode() {
   if (!online()) return Promise.reject(new Error('Keine Verbindung zum Server'));
@@ -93,7 +100,7 @@ export function connect() {
   };
   s.onclose = e => {
     clearTimeout(alive); clearTimeout(timer); ws = null;
-    if (e.code === REMOVED) { const list = sharedList(); forget(); return emit('removed', list); }
+    if (e.code === REMOVED) { const last = { list: sharedList(), stock: sharedStock() }; forget(); return emit('removed', last); }
     emit('devices');
     if (!document.hidden) timer = setTimeout(connect, Math.min(60e3, 1e3 * 2 ** retry++));
   };
@@ -112,14 +119,21 @@ function take(m) {
   if (m.letter) home.letter = m.letter;
   if (m.devices) home.devices = m.devices;
   if (m.list) home.base = m.list;
+  if (m.stock) {
+    const fresh = new Set(m.stock.map(g => g.id));
+    home.stock = [...(m.whole ? [] : (home.stock || []).filter(g => !fresh.has(g.id))), ...m.stock];
+  }
   if (m.ok) {
     const ok = new Set(m.ok);
     home.wait = home.wait.filter(c => !ok.has(c.n));
     // Der Server hat Einträge zusammengelegt: wartende Änderungen meinen jetzt den gemeinsamen
-    for (const c of home.wait) c.id = m.alias[c.id] || c.id;
+    for (const c of home.wait) {
+      c.id = m.alias[c.id] || c.id;
+      if (c.put?.good) c.put.good = m.alias[c.put.good] || c.put.good;
+    }
   }
   write();
-  emit(m.list ? 'list' : 'devices');
+  emit(m.list || m.stock || m.ok ? 'list' : 'devices');
 }
 
 if (typeof document !== 'undefined') {

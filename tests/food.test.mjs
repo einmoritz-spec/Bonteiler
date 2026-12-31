@@ -116,6 +116,12 @@ test('Einträge vom anderen Handy zählen mit Zeitpunkt, eigene nicht doppelt', 
   assert.equal(absorb(words, [{ name: 'Chips', added: '2026-12-27T20:00' }], today), true);
   assert.equal(words.chips.log.length, 2);
 });
+test('was noch im Vorrat ist, wird nicht vorgeschlagen', () => {
+  const list = [p('Skyr natur', '2026-12-24', '2026-12-17', '2026-12-10'), p('Bananen', '2026-12-24', '2026-12-17')];
+  assert.equal(top({}, today, list)[0], 'Skyr natur');
+  assert.equal(top({}, today, list, { have: new Set(['skyr natur']) })[0], 'Bananen');
+  assert.ok(!top({}, today, list, { have: new Set(['skyr natur']) }).includes('Skyr'));
+});
 test('ohne eigene Daten: Grundwortschatz', () => assert.equal(top({}, today)[0], 'Milch'));
 test('das Gedächtnis bleibt klein', () => {
   const words = {};
