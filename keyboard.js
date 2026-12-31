@@ -125,21 +125,21 @@ const nextField = () => { const all = field.form ? $$(FIELDS, field.form).filter
 
 function layout() {
   const pad = padOf(field), next = nextField();
-  const go = key('enter', icon(opts.enterIcon || (next ? 'right' : 'check'), 24), 'go', opts.enterLabel || (next ? 'Weiter' : 'Fertig'));
-  const back = key('back', icon('erase', 22), 'fn wide', 'Löschen'), phone = key('phone', icon('keys', 22), 'fn side', 'Handytastatur benutzen');
+  const go = key('enter', icon(opts.enterIcon || (next ? 'right' : 'check'), 27), 'go', opts.enterLabel || (next ? 'Weiter' : 'Fertig'));
+  const back = key('back', icon('erase', 27), 'fn wide', 'Löschen'), phone = key('phone', icon('keys', 27), 'fn side', 'Handytastatur benutzen');
   el.classList.toggle('pad', !!pad);
   el.classList.toggle('bare', !opts.suggest);
   if (pad) {
     const digits = s => [...s].map(c => key(c, c, 'char')).join(''), money = pad !== 'numeric';
     board.innerHTML = `<div>${digits('123')}${back}</div>
-      <div>${digits('456')}${pad === 'price' ? key('sign', '+/−', 'fn', 'Vorzeichen wechseln') : money ? key('00', '00', 'fn') : key('more', icon('plus', 22), 'fn', 'Eins mehr')}</div>
-      <div>${digits('789')}${money ? phone : key('less', icon('minus', 22), 'fn', 'Eins weniger')}</div>
+      <div>${digits('456')}${pad === 'price' ? key('sign', '+/−', 'fn', 'Vorzeichen wechseln') : money ? key('00', '00', 'fn') : key('more', icon('plus', 27), 'fn', 'Eins mehr')}</div>
+      <div>${digits('789')}${money ? phone : key('less', icon('minus', 27), 'fn', 'Eins weniger')}</div>
       <div>${money ? key(',', ',', 'char', 'Komma') : phone}${digits('0')}${go}</div>`;
   } else {
     const letter = c => key(c, esc(c), 'char');
     const [a, b, c] = (signs ? SIGNS : LETTERS).map(row => [...row].map(letter).join(''));
     board.innerHTML = `<div>${a}</div><div>${b}</div>
-      <div>${signs ? '' : key('shift', icon('shift', 21), 'fn wide', 'Groß schreiben')}${c}${back}</div>
+      <div>${signs ? '' : key('shift', icon('shift', 27), 'fn wide', 'Groß schreiben')}${c}${back}</div>
       <div>${key('signs', signs ? 'abc' : '123', 'fn side', signs ? 'Buchstaben' : 'Zahlen und Zeichen')}${opts.qty ? key('qty', '1×', 'fn side', 'Menge') : ''}${key('space', '', 'space', 'Leerzeichen')}${phone}${go}</div>`;
   }
   $$('button', board).forEach(b => { b.onclick = e => { if (!e.detail) press(b.dataset.k); }; }); // Vorlesehilfe
